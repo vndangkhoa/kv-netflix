@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +37,7 @@ fun HeroBanner(
     movies: List<Movie>,
     onPlayClick: (Movie) -> Unit,
     onInfoClick: ((Movie) -> Unit)? = null,
+    playFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     if (movies.isEmpty()) return
@@ -324,6 +327,7 @@ fun HeroBanner(
                 // Primary Action Button (White Play Button)
                 Surface(
                     onClick = { onPlayClick(currentMovie) },
+                    modifier = if (playFocusRequester != null) Modifier.focusRequester(playFocusRequester) else Modifier,
                     shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp)),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = Color.White,

@@ -54,12 +54,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -71,7 +73,9 @@ import com.streamflow.tv.ui.navigation.LocalNavController
 import com.streamflow.tv.ui.theme.StreamFlowTheme
 import com.streamflow.tv.viewmodel.PlayerViewModel
 import java.io.ByteArrayInputStream
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val AD_BLOCK_DOMAINS = listOf(
     "googleads.g.doubleclick.net",
@@ -168,16 +172,26 @@ private const val AD_BLOCK_JS = """
                 }
             });
 
-            // Auto-click resume modal if present in embed iframe
+            // Auto-click resume modal ("Tiếp tục") at most once — never click "Xem từ đầu"
             try {
-                var resumeBtn = Array.from(document.querySelectorAll('button, a, div, span')).find(function(el) {
-                    return el.textContent && (el.textContent.includes('Tiếp tục') || el.textContent.includes('Xem từ đầu'));
-                });
-                if (resumeBtn) { resumeBtn.click(); }
+                if (!window.__resumeClicked) {
+                    var resumeBtn = Array.from(document.querySelectorAll('button, a')).find(function(el) {
+                        var t = (el.textContent || '').trim();
+                        return t.includes('Tiếp tục') && !t.toLowerCase().includes('từ đầu');
+                    });
+                    if (resumeBtn) {
+                        window.__resumeClicked = true;
+                        resumeBtn.click();
+                    }
+                }
             } catch(e) {}
 
             var v = document.querySelector('video');
             if (v) {
+                if (!window.__kvPlayBound) {
+                    window.__kvPlayBound = true;
+                    v.addEventListener('playing', function() { window.__videoStarted = true; });
+                }
                 v.style.position = 'fixed';
                 v.style.top = '0px';
                 v.style.left = '0px';
@@ -186,7 +200,7 @@ private const val AD_BLOCK_JS = """
                 v.style.zIndex = '2147483647';
                 v.style.objectFit = 'contain';
                 v.style.backgroundColor = '#000';
-                if (v.paused) {
+                if (!window.__videoStarted && v.paused) {
                     v.play().catch(function(){});
                 }
             }
@@ -203,12 +217,18 @@ private const val AD_BLOCK_JS = """
 private const val AUTO_PLAY_JS = """
 (function() {
     try {
-        var resumeBtn = Array.from(document.querySelectorAll('button, a, div, span')).find(function(el) {
-            return el.textContent && (el.textContent.includes('Tiếp tục') || el.textContent.includes('Xem từ đầu'));
-        });
-        if (resumeBtn) { resumeBtn.click(); }
+        if (!window.__resumeClicked) {
+            var resumeBtn = Array.from(document.querySelectorAll('button, a')).find(function(el) {
+                var t = (el.textContent || '').trim();
+                return t.includes('Tiếp tục') && !t.toLowerCase().includes('từ đầu');
+            });
+            if (resumeBtn) {
+                window.__resumeClicked = true;
+                resumeBtn.click();
+            }
+        }
         var v = document.querySelector('video');
-        if (v) { v.play().catch(function(){}); }
+        if (v && !window.__videoStarted && v.paused) { v.play().catch(function(){}); }
     } catch(e) {}
 })();
 """
@@ -444,14 +464,14 @@ fun PlayerScreen(
         }
     }
 
-    // ExoPlayer setup with ultra-low latency start buffer (500ms)
+    // ExoPlayer setup with larger buffer & explicit repeat OFF for stable long-form TV playback
     val exoPlayer = remember {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 15_000,
-                /* maxBufferMs = */ 30_000,
-                /* bufferForPlaybackMs = */ 500, // Instant playback start
-                /* bufferForPlaybackAfterRebufferMs = */ 1_500
+                /* minBufferMs = */ 30_000,
+                /* maxBufferMs = */ 60_000,
+                /* bufferForPlaybackMs = */ 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_500
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -459,6 +479,9 @@ fun PlayerScreen(
             .setLoadControl(loadControl)
             .setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
             .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+            }
     }
 
     // ForwardingPlayer to handle TV Remote Next/Prev episode actions
@@ -500,116 +523,173 @@ fun PlayerScreen(
         }
     }
 
-    // Player position & play state tracking for overlay
+    // Player position & play state tracking for overlay and position-preserving error recovery
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentCues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
+    var lastValidPositionMs by remember(slug, uiState.currentEpisode) { mutableLongStateOf(0L) }
+    var exoRetryCount by remember(slug, uiState.currentEpisode) { mutableIntStateOf(0) }
+    var streamRefreshCount by remember(slug, uiState.currentEpisode) { mutableIntStateOf(0) }
+    var retryJob by remember { mutableStateOf<Job?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    val maxRetries = 3
+    val maxStreamRefreshes = 2
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, slug, uiState.currentEpisode) {
+        var healthyPlayMs = 0L
         while (true) {
-            currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val state = exoPlayer.playbackState
+            currentPosition = pos
             duration = exoPlayer.duration.coerceAtLeast(0L)
             isPlaying = exoPlayer.isPlaying
+            if (pos > 1_000L && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
+                lastValidPositionMs = pos
+            }
+            if (exoPlayer.isPlaying && state == Player.STATE_READY) {
+                healthyPlayMs += 500L
+                if (healthyPlayMs >= 15_000L) {
+                    exoRetryCount = 0
+                    streamRefreshCount = 0
+                }
+            } else if (state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
+                healthyPlayMs = 0L
+            }
             delay(500)
         }
     }
 
-    // Configure ExoPlayer media source with retry
-    var exoRetryCount by remember { mutableIntStateOf(0) }
-    val maxRetries = 3
+    val httpDataSourceFactory = remember {
+        DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+            .setConnectTimeoutMs(20_000)
+            .setReadTimeoutMs(45_000)
+            .setAllowCrossProtocolRedirects(true)
+            .setKeepPostFor302Redirects(true)
+    }
+    val mediaSourceFactory = remember(context, httpDataSourceFactory) {
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
+    }
 
-    LaunchedEffect(uiState.source, uiState.subtitles, isFallbackToEmbed) {
-        val source = uiState.source
-        if (source != null && !source.isEmbed && !isFallbackToEmbed) {
-            exoRetryCount = 0
-            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(30_000)
-                .setAllowCrossProtocolRedirects(true)
-
-            val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
-
-            val subtitleConfigs = uiState.subtitles.map { sub ->
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLanguage(sub.lang)
-                    .setLabel(sub.label)
-                    .setSelectionFlags(
-                        if (sub.default || sub.lang.equals("vi", ignoreCase = true)) C.SELECTION_FLAG_DEFAULT else 0
-                    )
-                    .build()
+    fun buildMediaItem(
+        streamUrl: String,
+        subs: List<com.streamflow.tv.data.model.SubtitleTrack>
+    ): MediaItem {
+        val subtitleConfigs = subs.map { sub ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(sub.lang)
+                .setLabel(sub.label)
+                .setSelectionFlags(
+                    if (sub.default || sub.lang.equals("vi", ignoreCase = true)) C.SELECTION_FLAG_DEFAULT else 0
+                )
+                .build()
+        }
+        return MediaItem.Builder()
+            .setUri(streamUrl)
+            .apply {
+                if (streamUrl.contains(".m3u8", ignoreCase = true)) {
+                    setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
             }
+            .setSubtitleConfigurations(subtitleConfigs)
+            .build()
+    }
 
-            val mediaItem = MediaItem.Builder()
-                .setUri(source.streamUrl)
-                .apply {
-                    if (source.streamUrl.contains(".m3u8", ignoreCase = true)) {
-                        setMimeType(MimeTypes.APPLICATION_M3U8)
+    val latestSource by rememberUpdatedState(uiState.source)
+    val latestSubtitles by rememberUpdatedState(uiState.subtitles)
+    val latestValidPos by rememberUpdatedState(lastValidPositionMs)
+
+    // Single lifecycle-managed Player.Listener (prevents listener stacking across retries)
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                for (group in tracks.groups) {
+                    for (i in 0 until group.length) {
+                        val format = group.getTrackFormat(i)
+                        android.util.Log.d("PlayerScreen", "Track type=${group.type}, selected=${group.isTrackSelected(i)}, lang=${format.language}, label=${format.label}")
                     }
                 }
-                .setSubtitleConfigurations(subtitleConfigs)
-                .build()
+            }
 
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                currentCues = cueGroup.cues
+                android.util.Log.d("PlayerScreen", "onCues: ${cueGroup.cues.size} cues")
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val activeSource = latestSource
+                val resumePos = maxOf(exoPlayer.currentPosition.coerceAtLeast(0L), latestValidPos)
+                lastValidPositionMs = resumePos
+                android.util.Log.e(
+                    "PlayerScreen",
+                    "ExoPlayer error at resumePos=${resumePos}ms (tier1=${exoRetryCount}/$maxRetries, tier2=${streamRefreshCount}/$maxStreamRefreshes): ${error.message}",
+                    error
+                )
+
+                retryJob?.cancel()
+                if (activeSource != null && !activeSource.isEmbed && activeSource.streamUrl.isNotEmpty() && exoRetryCount < maxRetries) {
+                    exoRetryCount++
+                    val attempt = exoRetryCount
+                    val subsSnapshot = latestSubtitles
+                    retryJob = coroutineScope.launch {
+                        delay(1_500L * attempt)
+                        android.util.Log.d("PlayerScreen", "Tier-1 retrying ExoPlayer (attempt $attempt/$maxRetries) at ${resumePos}ms")
+                        exoPlayer.stop()
+                        val retryItem = buildMediaItem(activeSource.streamUrl, subsSnapshot)
+                        val startPos = if (resumePos > 0L) resumePos else C.TIME_UNSET
+                        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(retryItem), startPos)
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = true
+                    }
+                } else if (streamRefreshCount < maxStreamRefreshes) {
+                    streamRefreshCount++
+                    exoRetryCount = 0
+                    val refreshAttempt = streamRefreshCount
+                    retryJob = coroutineScope.launch {
+                        delay(2_000L)
+                        android.util.Log.d("PlayerScreen", "Tier-2 refreshing signed stream URL ($refreshAttempt/$maxStreamRefreshes) at ${resumePos}ms")
+                        viewModel.refreshStream(resumePos)
+                    }
+                } else {
+                    android.util.Log.w("PlayerScreen", "Tier-3 falling back to embed WebView resuming around ${resumePos}ms")
+                    isFallbackToEmbed = true
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            retryJob?.cancel()
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    LaunchedEffect(uiState.source, uiState.subtitles, uiState.streamReloadId, isFallbackToEmbed) {
+        val source = uiState.source
+        if (source != null && !source.isEmbed && !isFallbackToEmbed) {
+            retryJob?.cancel()
+            exoRetryCount = 0
             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                 .buildUpon()
                 .setPreferredTextLanguage("vi")
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                 .build()
 
-            val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
-
-            android.util.Log.d("PlayerScreen", "Loading ExoPlayer stream: ${source.streamUrl}, subtitles: ${uiState.subtitles.size}")
-
-            exoPlayer.addListener(object : androidx.media3.common.Player.Listener {
-                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-                    for (group in tracks.groups) {
-                        for (i in 0 until group.length) {
-                            val format = group.getTrackFormat(i)
-                            android.util.Log.d("PlayerScreen", "Track type=${group.type}, selected=${group.isTrackSelected(i)}, lang=${format.language}, label=${format.label}")
-                        }
-                    }
-                }
-
-                override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
-                    currentCues = cueGroup.cues
-                    android.util.Log.d("PlayerScreen", "onCues: ${cueGroup.cues.size} cues: ${cueGroup.cues.map { it.text }}")
-                }
-
-                override fun onPlayerError(error: PlaybackException) {
-                    android.util.Log.e("PlayerScreen", "ExoPlayer error (attempt ${exoRetryCount + 1}/$maxRetries): ${error.message}", error)
-                    if (exoRetryCount < maxRetries && source.streamUrl.isNotEmpty()) {
-                        exoRetryCount++
-                        android.util.Log.d("PlayerScreen", "Retrying ExoPlayer (attempt $exoRetryCount)")
-                        exoPlayer.stop()
-                        val retryMediaItem = MediaItem.Builder()
-                            .setUri(source.streamUrl)
-                            .apply {
-                                if (source.streamUrl.contains(".m3u8", ignoreCase = true)) {
-                                    setMimeType(MimeTypes.APPLICATION_M3U8)
-                                }
-                            }
-                            .setSubtitleConfigurations(subtitleConfigs)
-                            .build()
-                        exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(retryMediaItem))
-                        exoPlayer.prepare()
-                        exoPlayer.playWhenReady = true
-                    } else {
-                        isFallbackToEmbed = true
-                    }
-                }
-            })
-
-            exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
+            val mediaItem = buildMediaItem(source.streamUrl, uiState.subtitles)
+            val startPos = if (uiState.resumePositionMs > 0L) {
+                lastValidPositionMs = uiState.resumePositionMs
+                uiState.resumePositionMs
+            } else {
+                C.TIME_UNSET
+            }
+            android.util.Log.d("PlayerScreen", "Loading ExoPlayer stream (reload=${uiState.streamReloadId}, startPos=$startPos): ${source.streamUrl}, subtitles: ${uiState.subtitles.size}")
+            exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem), startPos)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            exoPlayer.release()
         }
     }
 
@@ -835,7 +915,7 @@ fun PlayerScreen(
                     Spacer(Modifier.height(24.dp))
                     Row {
                         androidx.tv.material3.Button(
-                            onClick = { viewModel.retryStream() }
+                            onClick = { viewModel.retryStream(lastValidPositionMs) }
                         ) {
                             Text("Retry Stream")
                         }
@@ -883,6 +963,35 @@ fun PlayerScreen(
                                 super.onPageFinished(view, url)
                                 view?.evaluateJavascript(AD_BLOCK_JS, null)
                                 view?.evaluateJavascript(AUTO_PLAY_JS, null)
+                                if (lastValidPositionMs > 5_000L) {
+                                    val seekSeconds = lastValidPositionMs / 1000
+                                    val seekJs = """
+                                        (function() {
+                                            if (window.__kvSeekApplied) return;
+                                            var applySeek = function() {
+                                                var v = document.querySelector('video');
+                                                if (!v) return false;
+                                                var seekNow = function() {
+                                                    if (!window.__kvSeekApplied) {
+                                                        window.__kvSeekApplied = true;
+                                                        try { v.currentTime = $seekSeconds; } catch(e) {}
+                                                    }
+                                                };
+                                                if (v.readyState >= 1) { seekNow(); }
+                                                else { v.addEventListener('loadedmetadata', seekNow, { once: true }); }
+                                                return true;
+                                            };
+                                            if (!applySeek()) {
+                                                var attempts = 0;
+                                                var t = setInterval(function() {
+                                                    attempts++;
+                                                    if (applySeek() || attempts > 20) clearInterval(t);
+                                                }, 500);
+                                            }
+                                        })();
+                                    """.trimIndent()
+                                    view?.evaluateJavascript(seekJs, null)
+                                }
                             }
 
                             override fun onReceivedSslError(
@@ -915,6 +1024,11 @@ fun PlayerScreen(
                         )
                         // Hide native subtitle view in favor of the Compose elevated subtitle overlay
                         subtitleView?.visibility = android.view.View.GONE
+                    }
+                },
+                update = { view ->
+                    if (view.player !== forwardingPlayer) {
+                        view.player = forwardingPlayer
                     }
                 },
                 modifier = Modifier.fillMaxSize()

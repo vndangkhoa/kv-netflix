@@ -8,8 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -23,6 +29,7 @@ import com.streamflow.tv.ui.components.SideNavRail
 import com.streamflow.tv.ui.screens.*
 import com.streamflow.tv.ui.theme.StreamFlowTheme
 import com.streamflow.tv.ui.theme.StreamFlowTvTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -72,6 +79,8 @@ fun StreamFlowTvApp(mainActivity: MainActivity? = null) {
 
     var currentTheme by remember { mutableStateOf("netflix") }
     var selectedNavId by remember { mutableStateOf("home") }
+    val focusManager = LocalFocusManager.current
+    var isMainPanelFocused by remember { mutableStateOf(true) }
 
     // Load persisted settings on app launch
     LaunchedEffect(Unit) {
@@ -99,32 +108,40 @@ fun StreamFlowTvApp(mainActivity: MainActivity? = null) {
         CompositionLocalProvider(com.streamflow.tv.ui.navigation.LocalNavController provides navController) {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route
+            val currentCategory = navBackStackEntry?.arguments?.getString("category")
             val showSideNav = currentRoute != null && !currentRoute.startsWith("player")
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                Row(
+            LaunchedEffect(currentRoute, currentCategory) {
+                selectedNavId = when (currentRoute) {
+                    "home/{category}" -> when (currentCategory) {
+                        "phim-le" -> "movies"
+                        "phim-bo" -> "series"
+                        else -> "home"
+                    }
+                    "search" -> "search"
+                    "mylist" -> "mylist"
+                    "settings" -> "settings"
+                    else -> "home"
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.background)
+            ) {
+                // Main content stays at fixed offset so sidebar overlay never triggers focus reflow
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colors.background)
-                ) {
-                    // Side Navigation
-                    if (showSideNav) {
-                        SideNavRail(
-                            selectedId = selectedNavId,
-                            onNavigate = { item ->
-                                selectedNavId = item.id
-                                navController.navigate(item.route) {
-                                    popUpTo("home") { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                        .padding(start = if (showSideNav) 68.dp else 0.dp)
+                        .onFocusChanged { focusState ->
+                            if (focusState.hasFocus) {
+                                isMainPanelFocused = true
                             }
-                        )
-                    }
-
-                    // Main content
-                    Box(modifier = Modifier.weight(1f)) {
-                        NavHost(
+                        }
+                ) {
+                    NavHost(
                             navController = navController,
                             startDestination = "home"
                         ) {
@@ -218,8 +235,38 @@ fun StreamFlowTvApp(mainActivity: MainActivity? = null) {
                                     onBack = { navController.popBackStack() }
                                 )
                             }
-                        }
                     }
+                }
+
+                if (showSideNav) {
+                    SideNavRail(
+                        selectedId = selectedNavId,
+                        forceCollapsed = isMainPanelFocused,
+                        onRailFocusChange = { focused ->
+                            if (focused) {
+                                isMainPanelFocused = false
+                            }
+                        },
+                        onNavigate = { item ->
+                            selectedNavId = item.id
+                            isMainPanelFocused = true
+                            navController.navigate(item.route) {
+                                popUpTo("home") { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            scope.launch {
+                                delay(120)
+                                try {
+                                    focusManager.moveFocus(FocusDirection.Right)
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .zIndex(10f)
+                    )
                 }
             }
         }

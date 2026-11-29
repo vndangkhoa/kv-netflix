@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -45,14 +46,24 @@ val NAV_ITEMS = listOf(
 @Composable
 fun SideNavRail(
     selectedId: String,
+    forceCollapsed: Boolean,
+    onRailFocusChange: (Boolean) -> Unit,
     onNavigate: (NavItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = StreamFlowTheme.colors
-    var isRailFocused by remember { mutableStateOf(false) }
+    var focusedItemId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(forceCollapsed) {
+        if (forceCollapsed) {
+            focusedItemId = null
+        }
+    }
+
+    val isExpanded = !forceCollapsed && focusedItemId != null
     val animatedWidth by animateDpAsState(
-        targetValue = if (isRailFocused) 230.dp else 68.dp,
-        animationSpec = tween(durationMillis = 250),
+        targetValue = if (isExpanded) 230.dp else 68.dp,
+        animationSpec = tween(durationMillis = 200),
         label = "navRailWidth"
     )
 
@@ -60,7 +71,15 @@ fun SideNavRail(
         modifier = modifier
             .fillMaxHeight()
             .width(animatedWidth)
-            .onFocusChanged { isRailFocused = it.hasFocus }
+            .focusGroup()
+            .onFocusChanged { focusState ->
+                if (!focusState.hasFocus) {
+                    focusedItemId = null
+                    onRailFocusChange(false)
+                } else {
+                    onRailFocusChange(true)
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -97,7 +116,7 @@ fun SideNavRail(
                 }
 
                 AnimatedVisibility(
-                    visible = isRailFocused,
+                    visible = isExpanded,
                     enter = fadeIn(animationSpec = tween(150)),
                     exit = fadeOut(animationSpec = tween(100))
                 ) {
@@ -130,8 +149,19 @@ fun SideNavRail(
                     NavRailItem(
                         item = item,
                         isSelected = selectedId == item.id,
-                        isExpanded = isRailFocused,
-                        onClick = { onNavigate(item) },
+                        isExpanded = isExpanded,
+                        onFocusChange = { focused ->
+                            if (focused) {
+                                focusedItemId = item.id
+                                onRailFocusChange(true)
+                            } else if (focusedItemId == item.id) {
+                                focusedItemId = null
+                            }
+                        },
+                        onClick = {
+                            focusedItemId = null
+                            onNavigate(item)
+                        },
                         accentColor = colors.top10Red
                     )
                 }
@@ -154,6 +184,7 @@ private fun NavRailItem(
     item: NavItem,
     isSelected: Boolean,
     isExpanded: Boolean,
+    onFocusChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     accentColor: Color,
     modifier: Modifier = Modifier
@@ -165,7 +196,10 @@ private fun NavRailItem(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .onFocusChanged { isFocused = it.isFocused },
+            .onFocusChanged {
+                isFocused = it.isFocused
+                onFocusChange(it.isFocused)
+            },
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (isSelected) Color.White.copy(alpha = 0.10f) else Color.Transparent,

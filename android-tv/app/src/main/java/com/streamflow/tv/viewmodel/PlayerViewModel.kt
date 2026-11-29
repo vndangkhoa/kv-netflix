@@ -19,7 +19,9 @@ data class PlayerUiState(
     val subtitles: List<com.streamflow.tv.data.model.SubtitleTrack> = emptyList(),
     val isLoading: Boolean = true,
     val error: String? = null,
-    val retryCount: Int = 0
+    val retryCount: Int = 0,
+    val resumePositionMs: Long = 0L,
+    val streamReloadId: Int = 0
 )
 
 class PlayerViewModel : ViewModel() {
@@ -27,16 +29,30 @@ class PlayerViewModel : ViewModel() {
     private val repository = MovieRepository()
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState
+    private var loadedKey: Triple<String, Int, String?>? = null
 
     fun loadPlayer(slug: String, episode: Int = 1, server: String? = null) {
+        val key = Triple(slug, episode, server)
+        val current = _uiState.value
+        if (loadedKey == key && current.source != null && current.error == null) {
+            return
+        }
+        loadedKey = key
         viewModelScope.launch {
-            _uiState.value = PlayerUiState(isLoading = true, currentEpisode = episode, selectedServer = server ?: "")
+            _uiState.value = PlayerUiState(
+                isLoading = true,
+                currentEpisode = episode,
+                selectedServer = server ?: "",
+                resumePositionMs = 0L,
+                streamReloadId = current.streamReloadId
+            )
             try {
                 val movie = repository.getMovieDetail(slug)
                 val activeServer = server ?: movie.episodes?.map { it.displayServerName }?.firstOrNull() ?: ""
                 _uiState.value = _uiState.value.copy(movie = movie, selectedServer = activeServer)
-                loadStream(movie, episode, activeServer)
+                loadStream(movie, episode, activeServer, resumePositionMs = 0L)
             } catch (e: Exception) {
+                loadedKey = null
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = e.message ?: "Failed to load movie details"
@@ -48,18 +64,50 @@ class PlayerViewModel : ViewModel() {
     fun changeEpisode(episode: Int, server: String? = null) {
         val movie = _uiState.value.movie ?: return
         val targetServer = server ?: _uiState.value.selectedServer
-        _uiState.value = _uiState.value.copy(currentEpisode = episode, selectedServer = targetServer, isLoading = true, source = null, subtitles = emptyList())
+        loadedKey = Triple(movie.slug, episode, targetServer)
+        _uiState.value = _uiState.value.copy(
+            currentEpisode = episode,
+            selectedServer = targetServer,
+            isLoading = true,
+            source = null,
+            subtitles = emptyList(),
+            error = null,
+            resumePositionMs = 0L
+        )
         viewModelScope.launch {
-            loadStream(movie, episode, targetServer)
+            loadStream(movie, episode, targetServer, resumePositionMs = 0L)
         }
     }
 
     fun changeServer(server: String) {
         val movie = _uiState.value.movie ?: return
         val currentEp = _uiState.value.currentEpisode
-        _uiState.value = _uiState.value.copy(selectedServer = server, isLoading = true, source = null, subtitles = emptyList())
+        loadedKey = Triple(movie.slug, currentEp, server)
+        _uiState.value = _uiState.value.copy(
+            selectedServer = server,
+            isLoading = true,
+            source = null,
+            subtitles = emptyList(),
+            error = null,
+            resumePositionMs = 0L
+        )
         viewModelScope.launch {
-            loadStream(movie, currentEp, server)
+            loadStream(movie, currentEp, server, resumePositionMs = 0L)
+        }
+    }
+
+    fun refreshStream(resumePositionMs: Long) {
+        val movie = _uiState.value.movie ?: return
+        val episode = _uiState.value.currentEpisode
+        val server = _uiState.value.selectedServer
+        val safePos = resumePositionMs.coerceAtLeast(0L)
+        _uiState.value = _uiState.value.copy(
+            resumePositionMs = safePos,
+            error = null,
+            retryCount = _uiState.value.retryCount + 1
+        )
+        viewModelScope.launch {
+            loadStream(movie, episode, server, resumePositionMs = safePos)
         }
     }
 
@@ -92,8 +140,14 @@ class PlayerViewModel : ViewModel() {
         return rawUrl
     }
 
-    private suspend fun loadStream(movie: MovieDetail, episode: Int, server: String = "") {
+    private suspend fun loadStream(
+        movie: MovieDetail,
+        episode: Int,
+        server: String = "",
+        resumePositionMs: Long = 0L
+    ) {
         try {
+            val safeResumePos = resumePositionMs.coerceAtLeast(0L)
             val episodes = movie.episodes ?: emptyList()
             val filteredEpisodes = if (server.isNotBlank()) {
                 episodes.filter { it.displayServerName.equals(server, ignoreCase = true) }
@@ -103,7 +157,7 @@ class PlayerViewModel : ViewModel() {
                 ?: episodes.find { it.number == episode }
                 ?: episodes.firstOrNull()
 
-            android.util.Log.d("PlayerViewModel", "Loading stream for slug=${movie.slug} episode=$episode server=$server. Episode: $ep")
+            android.util.Log.d("PlayerViewModel", "Loading stream for slug=${movie.slug} episode=$episode server=$server resumePos=$safeResumePos. Episode: $ep")
 
             if (ep != null && ep.url.isNotBlank()) {
                 var subs = ep.subtitles ?: emptyList()
@@ -130,7 +184,10 @@ class PlayerViewModel : ViewModel() {
                         ),
                         subtitles = subs,
                         isLoading = false,
-                        retryCount = 0
+                        error = null,
+                        retryCount = 0,
+                        resumePositionMs = safeResumePos,
+                        streamReloadId = _uiState.value.streamReloadId + 1
                     )
                     prefetchNextEpisode(filteredEpisodes, episode)
                 } else {
@@ -144,8 +201,8 @@ class PlayerViewModel : ViewModel() {
 
                     if (extractedSource != null && extractedSource.streamUrl.isNotBlank()) {
                         val streamUrl = extractRealStreamUrl(extractedSource.streamUrl)
-                        val isHls = streamUrl.contains(".m3u8", ignoreCase = true) && 
-                                    !streamUrl.contains("embed.php", ignoreCase = true) && 
+                        val isHls = streamUrl.contains(".m3u8", ignoreCase = true) &&
+                                    !streamUrl.contains("embed.php", ignoreCase = true) &&
                                     extractedSource.formatId != "embed"
 
                         if (isHls) {
@@ -160,7 +217,10 @@ class PlayerViewModel : ViewModel() {
                                 ),
                                 subtitles = subs,
                                 isLoading = false,
-                                retryCount = 0
+                                error = null,
+                                retryCount = 0,
+                                resumePositionMs = safeResumePos,
+                                streamReloadId = _uiState.value.streamReloadId + 1
                             )
                             prefetchNextEpisode(filteredEpisodes, episode)
                         } else {
@@ -174,7 +234,10 @@ class PlayerViewModel : ViewModel() {
                                 ),
                                 subtitles = subs,
                                 isLoading = false,
-                                retryCount = 0
+                                error = null,
+                                retryCount = 0,
+                                resumePositionMs = safeResumePos,
+                                streamReloadId = _uiState.value.streamReloadId + 1
                             )
                         }
                     } else {
@@ -188,21 +251,26 @@ class PlayerViewModel : ViewModel() {
                             ),
                             subtitles = subs,
                             isLoading = false,
-                            retryCount = 0
+                            error = null,
+                            retryCount = 0,
+                            resumePositionMs = safeResumePos,
+                            streamReloadId = _uiState.value.streamReloadId + 1
                         )
                     }
                 }
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    error = "No stream available for episode $episode"
+                    error = "No stream available for episode $episode",
+                    resumePositionMs = safeResumePos
                 )
             }
         } catch (e: Exception) {
             android.util.Log.e("PlayerViewModel", "Error loading stream", e)
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
-                error = e.message ?: "Failed to extract stream"
+                error = e.message ?: "Failed to extract stream",
+                resumePositionMs = resumePositionMs.coerceAtLeast(0L)
             )
         }
     }
@@ -224,19 +292,21 @@ class PlayerViewModel : ViewModel() {
         }
     }
 
-    fun retryStream() {
+    fun retryStream(resumePositionMs: Long = 0L) {
         val movie = _uiState.value.movie ?: return
         val episode = _uiState.value.currentEpisode
         val server = _uiState.value.selectedServer
         val retryCount = _uiState.value.retryCount
+        val safePos = resumePositionMs.coerceAtLeast(0L)
         _uiState.value = _uiState.value.copy(
             isLoading = true,
             source = null,
             error = null,
-            retryCount = retryCount + 1
+            retryCount = retryCount + 1,
+            resumePositionMs = safePos
         )
         viewModelScope.launch {
-            loadStream(movie, episode, server)
+            loadStream(movie, episode, server, resumePositionMs = safePos)
         }
     }
 }

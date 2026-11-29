@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,6 +17,7 @@ import com.streamflow.tv.ui.components.HeroBanner
 import com.streamflow.tv.ui.components.MovieRow
 import com.streamflow.tv.ui.theme.StreamFlowTheme
 import com.streamflow.tv.viewmodel.HomeViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -26,9 +29,22 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = StreamFlowTheme.colors
+    val initialFocusRequester = remember { FocusRequester() }
+    var hasRequestedInitialFocus by remember(category) { mutableStateOf(false) }
 
     LaunchedEffect(category) {
         viewModel.loadHome(category, userDataRepository)
+    }
+
+    LaunchedEffect(uiState.isLoading, uiState.error, uiState.heroMovies.isEmpty(), category) {
+        if (!uiState.isLoading && uiState.error == null && !hasRequestedInitialFocus) {
+            hasRequestedInitialFocus = true
+            delay(100)
+            try {
+                initialFocusRequester.requestFocus()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     Box(
@@ -67,7 +83,8 @@ fun HomeScreen(
                         HeroBanner(
                             movies = uiState.heroMovies,
                             onPlayClick = { movie -> onMovieClick(movie.slug) },
-                            onInfoClick = { movie -> onMovieClick(movie.slug) }
+                            onInfoClick = { movie -> onMovieClick(movie.slug) },
+                            playFocusRequester = initialFocusRequester
                         )
                     }
                 }
@@ -79,7 +96,8 @@ fun HomeScreen(
                             title = "🔥 TOP 10 MOVIES TODAY",
                             movies = uiState.top10Movies,
                             onMovieClick = { movie -> onMovieClick(movie.slug) },
-                            isHorizontal = true
+                            isHorizontal = true,
+                            modifier = if (uiState.heroMovies.isEmpty()) Modifier.focusRequester(initialFocusRequester) else Modifier
                         )
                     }
                 }
