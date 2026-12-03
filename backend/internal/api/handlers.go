@@ -97,8 +97,46 @@ func (h *Handler) GetHomeVideos(w http.ResponseWriter, r *http.Request) {
 		return p.GetMoviesByCategory(category, page)
 	})
 
+	if h.Image != nil && len(movies) > 0 {
+		var thumbURLs []string
+		var heroURLs []string
+		for i, m := range movies {
+			if i >= 18 {
+				break
+			}
+			if u := normalizeWarmURL(m.Thumbnail); u != "" {
+				thumbURLs = append(thumbURLs, u)
+			}
+			if i < 3 {
+				if u := normalizeWarmURL(m.Backdrop); u != "" {
+					heroURLs = append(heroURLs, u)
+				} else if u := normalizeWarmURL(m.Thumbnail); u != "" {
+					heroURLs = append(heroURLs, u)
+				}
+			}
+		}
+		h.Image.WarmURLs(thumbURLs, 360)
+		if category == "" || category == "home" {
+			h.Image.WarmURLs(heroURLs, 1280)
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(movies)
+}
+
+func normalizeWarmURL(raw string) string {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return ""
+	}
+	if strings.HasPrefix(u, "//") {
+		return "https:" + u
+	}
+	if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+		return u
+	}
+	return ""
 }
 
 func extractYear(query string) (string, int) {
@@ -269,8 +307,15 @@ func (h *Handler) ProxyImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	etag := fmt.Sprintf(`W/"%s-%d"`, service.ImageCacheKey(imgURL, width), len(data))
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=259200, stale-while-revalidate=86400")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
 }

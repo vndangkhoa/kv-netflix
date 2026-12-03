@@ -41,20 +41,29 @@ export const Hero = ({ movies }: HeroProps) => {
         return `/api/images/proxy?url=${encodeURIComponent(raw)}&width=${width}`;
     };
 
-    // Preload next 2 backdrop images
+    // Preload next 2 backdrop images using matching proxy URLs
     const preloadImages = useMemo(() => {
         if (!movies || movies.length === 0) return [];
-        return movies.slice(index + 1, index + 3).map(m => getImageUrl(m.backdrop || m.thumbnail));
+        return movies
+            .slice(index + 1, index + 3)
+            .map(m => getProxyUrl(m.backdrop || m.thumbnail, 1280))
+            .filter(Boolean);
     }, [movies, index]);
 
     useEffect(() => {
+        const links: HTMLLinkElement[] = [];
         preloadImages.forEach(src => {
             if (!src) return;
             const link = document.createElement('link');
             link.rel = 'prefetch';
+            link.as = 'image';
             link.href = src;
             document.head.appendChild(link);
+            links.push(link);
         });
+        return () => {
+            links.forEach(link => link.remove());
+        };
     }, [preloadImages]);
 
     if (!movies || movies.length === 0) return null;
@@ -62,6 +71,7 @@ export const Hero = ({ movies }: HeroProps) => {
     const movie = movies[index];
     const saved = isSaved(movie.id);
     const backdropUrl = getProxyUrl(movie.backdrop || movie.thumbnail, 1280);
+    const blurBackdropUrl = getProxyUrl(movie.backdrop || movie.thumbnail, 160);
 
     const toggleList = () => {
         if (saved) removeFromList(movie.id);
@@ -74,15 +84,18 @@ export const Hero = ({ movies }: HeroProps) => {
             <div className="absolute inset-0">
                 <img
                     key={`bg-blur-${movie.id}`}
-                    src={backdropUrl}
+                    src={blurBackdropUrl}
                     alt=""
                     aria-hidden
+                    decoding="async"
                     className="absolute inset-0 w-full h-full object-cover object-top blur-[80px] opacity-20 scale-110"
                 />
                 <img
                     key={`bg-${movie.id}`}
                     src={backdropUrl}
                     alt={movie.title}
+                    fetchPriority="high"
+                    decoding="async"
                     className="absolute top-0 right-0 h-full w-full lg:w-[75%] object-cover object-top sm:object-center transition-all duration-[1000ms] ease-in-out"
                     style={{
                         maskImage: 'linear-gradient(90deg, transparent 0px, rgba(0,0,0,0.3) 15%, #000 40% 80%, transparent 99%)',

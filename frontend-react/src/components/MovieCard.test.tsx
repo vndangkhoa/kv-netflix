@@ -8,8 +8,8 @@ const mockMovie: Movie = {
     id: 'test-movie-1',
     title: 'Phim Test Đầu Xuân',
     slug: 'phim-test-dau-xuan',
-    thumbnail: 'https://phimimg.com/uploads/movies/20260826/test-poster.webp',
-    backdrop: 'https://phimimg.com/uploads/movies/20260826/test-thumb.webp',
+    thumbnail: 'https://cdn.example.com/posters/test-poster.webp',
+    backdrop: 'https://cdn.example.com/posters/test-thumb.webp',
     year: 2026,
     category: 'series',
 };
@@ -37,7 +37,7 @@ describe('MovieCard', () => {
         const img = screen.getByRole('img');
         expect(img).toHaveAttribute('loading', 'lazy');
         expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
-        expect(img.getAttribute('src')).toContain('/api/images/proxy?url=https%3A%2F%2Fphimimg.com');
+        expect(img.getAttribute('src')).toContain('/api/images/proxy?url=https%3A%2F%2Fcdn.example.com');
     });
 
     it('cascades through fallback candidates when image errors occur', () => {

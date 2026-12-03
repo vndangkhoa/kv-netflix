@@ -12,9 +12,10 @@ interface MovieCardProps {
     aspectRatio?: 'poster' | 'landscape';
     rank?: number;
     linkTo?: 'detail' | 'watch';
+    priority?: boolean;
 }
 
-export const MovieCard = ({ movie, className = '', isDragging = false, aspectRatio = 'poster', rank, linkTo = 'detail' }: MovieCardProps) => {
+export const MovieCard = ({ movie, className = '', isDragging = false, aspectRatio = 'poster', rank, linkTo = 'detail', priority = false }: MovieCardProps) => {
     const getCleanUrl = (url?: string) => {
         if (!url) return '';
         if (url.includes('{') && url.includes('}')) {
@@ -34,7 +35,7 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
         return url;
     };
 
-    const imageWidth = aspectRatio === 'landscape' ? 800 : 500;
+    const imageWidth = aspectRatio === 'landscape' ? 640 : 360;
     const primaryRaw = getCleanUrl(aspectRatio === 'landscape' ? (movie.backdrop || movie.thumbnail) : (movie.thumbnail || movie.backdrop));
     const secondaryRaw = getCleanUrl(aspectRatio === 'landscape' ? movie.thumbnail : movie.backdrop);
 
@@ -141,7 +142,8 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                             <img
                                 src={currentCandidate}
                                 alt={movie.title}
-                                loading="lazy"
+                                loading={priority ? 'eager' : 'lazy'}
+                                fetchPriority={priority ? 'high' : undefined}
                                 decoding="async"
                                 referrerPolicy="no-referrer"
                                 onLoad={handleImgLoad}

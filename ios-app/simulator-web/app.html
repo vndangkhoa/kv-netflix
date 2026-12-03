@@ -1336,7 +1336,7 @@
         <!-- 1. HOME SCREEN (HomeScreen.kt) -->
         <div id="screenHome" class="tab-screen active">
             <!-- Hero Carousel (HeroCarousel.kt) -->
-            <div class="hero-banner" id="heroBanner" style="background-image: url('https://phimimg.com/uploads/movies/20260923/hoc-vien-minerva-thumb.webp');">
+            <div class="hero-banner" id="heroBanner" style="background: linear-gradient(135deg, #1b1f2a 0%, #0f1117 100%);">
                 <div class="hero-vignette-top"></div>
                 <div class="hero-vignette-left"></div>
                 <div class="hero-vignette-bottom"></div>
@@ -1393,16 +1393,16 @@
                 <div class="shelf-cards-row">
                     <div class="movie-card-horizontal" onclick="playMovie('hoc-vien-minerva', 'Học Viện Minerva', 1)">
                         <div class="movie-card-thumb-wrap">
-                            <img src="https://phimimg.com/uploads/movies/20260923/hoc-vien-minerva-thumb.webp" alt="Backdrop">
+                            <img src="" alt="Backdrop" onerror="this.style.display='none'">
                             <span class="card-quality-badge">FHD</span>
                             <div class="movie-card-gradient"></div>
-                            <div class="card-movie-title">Học Viện Minerva</div>
+                            <div class="card-movie-title">Featured Sample</div>
                             <div class="card-progress-bar"><div class="card-progress-fill" style="width: 68%;"></div></div>
                         </div>
                     </div>
                     <div class="movie-card-horizontal" onclick="playMovie('big-buck-bunny', 'Big Buck Bunny 4K', 1, 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8')">
                         <div class="movie-card-thumb-wrap">
-                            <img src="https://phimimg.com/uploads/movies/20260923/hoc-vien-minerva-poster.webp" alt="Backdrop">
+                            <img src="" alt="Backdrop" onerror="this.style.display='none'">
                             <span class="card-quality-badge">4K</span>
                             <div class="movie-card-gradient"></div>
                             <div class="card-movie-title">Big Buck Bunny</div>
@@ -1886,12 +1886,12 @@
             playMovie(m.slug, m.title, 1);
         };
 
-        const thumb = m.thumbnail || m.backdrop || 'https://phimimg.com/uploads/movies/20260923/hoc-vien-minerva-poster.webp';
+        const thumb = m.thumbnail || m.backdrop || '';
         const rankMarkup = rank ? `<div class="card-rank-badge">${rank}</div>` : '';
 
         card.innerHTML = `
             <div class="movie-card-thumb-wrap">
-                <img src="${thumb}" alt="${m.title}" loading="lazy" onerror="this.src='https://phimimg.com/uploads/movies/20260923/hoc-vien-minerva-poster.webp'">
+                <img src="${thumb}" alt="${m.title}" loading="lazy" onerror="this.style.display='none'">
                 <span class="card-quality-badge">${m.quality || 'FHD'}</span>
                 ${rankMarkup}
                 <div class="movie-card-gradient"></div>

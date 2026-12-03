@@ -245,7 +245,7 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
                         onPointerUp={handlePointerUp}
                         onPointerMove={handlePointerMove}
                     >
-                        {movies.map((movie) => (
+                        {movies.map((movie, idx) => (
                             <div 
                                 key={`${rowId || title}-${movie.id || movie.slug || movie.title}`} 
                                 className={`${cardWidthClass} flex-shrink-0 snap-start`}
@@ -254,6 +254,7 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
                                     movie={movie}
                                     isDragging={isDragging}
                                     aspectRatio={cardAspect}
+                                    priority={idx < 6}
                                 />
                             </div>
                         ))}
@@ -271,8 +272,8 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
                 </div>
             ) : (
                 <div className={`grid ${gridColsClass} gap-2 md:gap-4`}>
-                    {movies.map((movie) => (
-                        <MovieCard key={`${rowId || title}-${movie.id || movie.slug || movie.title}`} movie={movie} aspectRatio={cardAspect} />
+                    {movies.map((movie, idx) => (
+                        <MovieCard key={`${rowId || title}-${movie.id || movie.slug || movie.title}`} movie={movie} aspectRatio={cardAspect} priority={idx < 6} />
                     ))}
                 </div>
             )}

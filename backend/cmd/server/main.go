@@ -35,7 +35,8 @@ func main() {
 	addonMgr := addon.NewManager(database.DB, cfg.AllowLocalAddons)
 	tmdbService := service.NewTMDBService()
 	extractorService := service.NewVideoExtractor()
-	imageService := service.NewImageService()
+	imageCacheDir := filepath.Join(filepath.Dir(cfg.DatabaseURL), "image-cache")
+	imageService := service.NewImageServiceWithDir(imageCacheDir)
 	actorService := scraper.NewActorScraper()
 
 	handler := api.NewHandler(videoRepo, nil, tmdbService, extractorService, imageService, actorService, cfg.JWTSecret)
