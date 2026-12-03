@@ -214,11 +214,9 @@ func (p *Player) BuildArgs(streamURL string, startPos float64) []string {
 		args = append(args, "--vo=null", "--no-video")
 	}
 
-	// Set referrer for video streams
+	// Set player stream options
 	args = append(args,
-		"--referrer=https://phimmoichill.my/",
 		"--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-		"--http-header-fields=Origin: https://phimmoichill.my",
 		"--hls-bitrate=max",
 		"--cache=yes",
 		"--cache-secs=60",

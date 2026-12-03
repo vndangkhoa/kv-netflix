@@ -11,8 +11,8 @@ android {
         applicationId = "com.streamflow.tv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 118
-        versionName = "1.4.7"
+        versionCode = 121
+        versionName = "1.5.0"
     }
 
     buildTypes {
