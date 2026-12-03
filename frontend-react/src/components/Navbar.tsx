@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, User, Globe, ChevronDown, Download, LayoutDashboard, Tv, Play, ChevronRight, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Search, X, User, Globe, ChevronDown, Download, LayoutDashboard, Tv, Play, ChevronRight, SlidersHorizontal, Sparkles, Puzzle } from 'lucide-react';
 import { CATEGORIES, GENRES, COUNTRIES } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LanguageContext';
@@ -337,6 +337,18 @@ const Navbar = () => {
                         >
                             Lịch Chiếu
                         </Link>
+
+                        <Link
+                            to="/extensions"
+                            className={`text-xs xl:text-sm font-medium px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5 ${
+                                isActive('/extensions')
+                                    ? 'text-[var(--accent)]'
+                                    : 'text-white hover:text-[var(--accent)]'
+                            }`}
+                        >
+                            <Puzzle size={14} />
+                            Sources
+                        </Link>
                     </div>
 
                     {/* Right: Search mobile + Utility controls + Member button */}
@@ -571,6 +583,21 @@ const Navbar = () => {
                                     }`}
                                 >
                                     <span>Lịch Chiếu</span>
+                                    <ChevronRight size={13} className="opacity-60" />
+                                </Link>
+                                <Link
+                                    to="/extensions"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                                        isActive('/extensions')
+                                            ? 'bg-[var(--accent)] text-[#191b24] border-[var(--accent)] font-bold'
+                                            : 'bg-white/5 text-gray-200 border-white/5 hover:bg-white/10'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-1.5">
+                                        <Puzzle size={13} className="text-[var(--accent)]" />
+                                        Sources
+                                    </span>
                                     <ChevronRight size={13} className="opacity-60" />
                                 </Link>
                                 <Link

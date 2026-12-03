@@ -187,3 +187,41 @@ export const syncAPI = {
             body: JSON.stringify({ saved_movies: savedMovies, watch_history: watchHistory }),
         }),
 };
+
+export interface ScraperAddon {
+    id: number;
+    name: string;
+    url: string;
+    description: string;
+    version: string;
+    source_count: number;
+    enabled: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
+export const addonsAPI = {
+    list: () => request<{ addons: ScraperAddon[] }>('/addons'),
+
+    add: (url: string) =>
+        request<ScraperAddon>('/addons', {
+            method: 'POST',
+            body: JSON.stringify({ url }),
+        }),
+
+    toggle: (id: number, enabled: boolean) =>
+        request<ScraperAddon>(`/addons/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ enabled }),
+        }),
+
+    refresh: (id: number) =>
+        request<ScraperAddon>(`/addons/${id}/refresh`, {
+            method: 'POST',
+        }),
+
+    remove: (id: number) =>
+        request<{ deleted: number }>(`/addons/${id}`, {
+            method: 'DELETE',
+        }),
+};

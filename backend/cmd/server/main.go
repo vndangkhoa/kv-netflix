@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"streamflow-backend/internal/addon"
 	"streamflow-backend/internal/api"
 	"streamflow-backend/internal/config"
 	"streamflow-backend/internal/database"
@@ -31,18 +32,14 @@ func main() {
 	database.InitDB(cfg.DatabaseURL)
 
 	videoRepo := database.NewVideoRepository(database.DB)
-	ophimService := scraper.NewOphimScraper()
-	kkphimService := scraper.NewKKPhimScraper()
-	vsmovService := scraper.NewVSMOVScraper()
-	vidlinkService := scraper.NewVidLinkProvider()
+	addonMgr := addon.NewManager(database.DB, cfg.AllowLocalAddons)
 	tmdbService := service.NewTMDBService()
 	extractorService := service.NewVideoExtractor()
 	imageService := service.NewImageService()
 	actorService := scraper.NewActorScraper()
 
-	providers := []scraper.MovieProvider{vsmovService, kkphimService, ophimService, vidlinkService}
-
-	handler := api.NewHandler(videoRepo, providers, tmdbService, extractorService, imageService, actorService, cfg.JWTSecret)
+	handler := api.NewHandler(videoRepo, nil, tmdbService, extractorService, imageService, actorService, cfg.JWTSecret)
+	handler.AddonManager = addonMgr
 	handler.PublicURL = cfg.PublicURL
 
 	r := chi.NewRouter()

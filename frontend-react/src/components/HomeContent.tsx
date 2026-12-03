@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Puzzle } from 'lucide-react';
 import type { Movie } from '../types';
 import MovieRow from './MovieRow';
 import { MovieCard } from './MovieCard';
@@ -209,9 +210,30 @@ export const HomeContent = () => {
     return (
         <div className="space-y-10 pb-12">
             {/* Hero Carousel Banner at the very top */}
-            {movies.length > 0 && (
+            {movies.length > 0 ? (
                 <div className="-mt-14 relative z-10">
                     <Hero movies={movies.slice(0, 5)} />
+                </div>
+            ) : !loading && (
+                <div className="px-4 sm:px-6 lg:px-12 pt-4">
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]/90 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <h2 className="text-base font-semibold flex items-center gap-2 text-[var(--text-primary)]">
+                                <Puzzle className="w-5 h-5 text-[var(--accent)]" />
+                                No Media Sources Active
+                            </h2>
+                            <p className="text-sm text-[var(--text-muted)]">
+                                Connect an external scraper URL to browse and stream your movie catalog across all servers.
+                            </p>
+                        </div>
+                        <Link
+                            to="/extensions"
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-black font-semibold text-sm shrink-0 hover:opacity-90 transition-opacity"
+                        >
+                            <Puzzle className="w-4 h-4" />
+                            Configure Sources
+                        </Link>
+                    </div>
                 </div>
             )}
 

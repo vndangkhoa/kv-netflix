@@ -192,3 +192,29 @@ data class RemoteWatchHistory(
         quality = quality
     )
 }
+
+@JsonClass(generateAdapter = false)
+data class ScraperAddonDto(
+    val id: Int = 0,
+    val name: String = "",
+    val url: String = "",
+    val description: String = "",
+    val version: String = "",
+    @Json(name = "source_count") val sourceCount: Int = 0,
+    val enabled: Boolean = true
+)
+
+@JsonClass(generateAdapter = false)
+data class AddonsListResponse(
+    val addons: List<ScraperAddonDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class AddAddonRequest(
+    val url: String
+)
+
+@JsonClass(generateAdapter = false)
+data class ToggleAddonRequest(
+    val enabled: Boolean
+)

@@ -112,11 +112,7 @@ func (h *Handler) StreamSubtitleVTT(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req.Header.Set("User-Agent", defaultUserAgent)
-	if strings.Contains(strings.ToLower(parsedURL.Host), "vsmov") {
-		req.Header.Set("Referer", "https://vsmov.com/")
-	} else {
-		req.Header.Set("Referer", fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host))
-	}
+	req.Header.Set("Referer", fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host))
 
 	client := h.StreamClient
 	if client == nil {

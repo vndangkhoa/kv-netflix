@@ -23,7 +23,7 @@ object ApiClient {
         }
     }
 
-    private var _baseUrl: String = "https://nf.khoavo.myds.me/"
+    private var _baseUrl: String = "http://your-nas-ip:8000/"
 
     var baseUrl: String
         get() = _baseUrl
