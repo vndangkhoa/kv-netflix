@@ -75,6 +75,75 @@ export const convertSrtToVtt = (srtContent: string): string => {
     return normalizeVtt(srtContent);
 };
 
+export const isLikelyEmbedUrl = (rawUrl: string): boolean => {
+    const lower = rawUrl.trim().toLowerCase();
+    if (!lower) return false;
+    return lower.includes('embed.php') || lower.includes('/embed/') || lower.includes('/player/');
+};
+
+export const isDirectHlsUrl = (rawUrl: string): boolean => {
+    const lower = rawUrl.trim().toLowerCase();
+    if (!lower || isLikelyEmbedUrl(lower)) return false;
+    try {
+        const u = new URL(lower);
+        return u.pathname.endsWith('.m3u8') || lower.includes('.m3u8') || lower.includes('index.m3u8');
+    } catch {
+        return lower.includes('.m3u8') || lower.includes('index.m3u8');
+    }
+};
+
+export const isDirectVideoUrl = (rawUrl: string): boolean => {
+    const lower = rawUrl.trim().toLowerCase();
+    if (!lower || isLikelyEmbedUrl(lower)) return false;
+    try {
+        const u = new URL(lower);
+        if (/\.(mp4|webm|mkv)$/i.test(u.pathname)) return true;
+    } catch {
+        // fallback regex below
+    }
+    return /\.(mp4|webm|mkv)(\?|$)/i.test(lower);
+};
+
+async function raceFirstValid<T>(tasks: Array<(signal: AbortSignal) => Promise<T | null>>, parentSignal?: AbortSignal): Promise<T | null> {
+    if (tasks.length === 0) return null;
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort();
+    parentSignal?.addEventListener('abort', onParentAbort);
+
+    return new Promise<T | null>((resolve) => {
+        let settled = false;
+        let remaining = tasks.length;
+
+        const finish = (val: T | null) => {
+            if (settled) return;
+            settled = true;
+            parentSignal?.removeEventListener('abort', onParentAbort);
+            controller.abort();
+            resolve(val);
+        };
+
+        tasks.forEach(task => {
+            task(controller.signal)
+                .then(res => {
+                    if (res !== null && !settled) {
+                        finish(res);
+                        return;
+                    }
+                    remaining -= 1;
+                    if (remaining <= 0 && !settled) {
+                        finish(null);
+                    }
+                })
+                .catch(() => {
+                    remaining -= 1;
+                    if (remaining <= 0 && !settled) {
+                        finish(null);
+                    }
+                });
+        });
+    });
+}
+
 export const useWatchMovie = (
     slug: string | undefined,
     episode: string | undefined,
@@ -116,11 +185,11 @@ export const useWatchMovie = (
     const failedServersRef = useRef<Set<string>>(new Set());
     const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Tracks the stream URL currently loaded in the player. Used to avoid
-    // re-initializing hls.js when a server-fallback re-run resolves to the
-    // same URL (each re-init revokes the previous blob, which can surface
-    // spurious media errors in the browser).
+    // Tracks the stream URL and resolution context currently loaded in the player.
+    // Used to avoid re-probing or re-initializing hls.js when a server-fallback
+    // update syncs selectedServer back into the same active stream.
     const activeStreamUrlRef = useRef<string>('');
+    const activeContextRef = useRef<{ slug: string; episode: number; server: string; retryKey: number; resolved: boolean } | null>(null);
 
     // Update refs when values change
     useEffect(() => {
@@ -151,11 +220,13 @@ export const useWatchMovie = (
         currentSubtitleRef.current = currentSubtitle;
     }, [currentSubtitle]);
 
-    // Reset failed servers tracking on movie or episode switch
+    // Reset failed servers and active stream tracking on movie or episode switch
     useEffect(() => {
         failedServersRef.current.clear();
         lastSwitchTimeRef.current = 0;
         pendingSeekTimeRef.current = 0;
+        activeStreamUrlRef.current = '';
+        activeContextRef.current = null;
     }, [slug, currentEpisode]);
 
     // Load saved progress on mount
@@ -197,279 +268,386 @@ export const useWatchMovie = (
 
     // Fast-streaming & Multi-source probing
     useEffect(() => {
-        if (!movie) return;
+        if (!movie || !slug) return;
+
+        const reqServer = selectedServer || '';
+        if (
+            activeContextRef.current &&
+            activeContextRef.current.slug === slug &&
+            activeContextRef.current.episode === currentEpisode &&
+            activeContextRef.current.retryKey === retryKey &&
+            activeContextRef.current.resolved &&
+            (reqServer === '' || reqServer === activeContextRef.current.server)
+        ) {
+            return;
+        }
+
+        let cancelled = false;
+        const effectAbort = new AbortController();
 
         const fetchStream = async () => {
             setLoading(true);
-            try {
-                const allServerNames = Array.from(new Set(
-                    (movie.episodes ?? [])
-                        .map(e => e.serverName || e.server_name)
-                        .filter((s): s is string => !!s)
-                ));
+            setPlayerError(false);
 
-                // Strict liveness check: a real HLS manifest starts with #EXTM3U.
-                // Rejects 404s, HTML error pages, and encrypted/obfuscated blobs
-                // (#ENC-AESGCM whole-playlist encryption is undecodable).
-                const probeDirectServer = async (serverName: string, directUrl: string): Promise<{ server: string; proxyUrl: string; latency: number } | null> => {
-                    const proxyUrl = `/api/stream?url=${encodeURIComponent(directUrl)}`;
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 3500);
-                    const start = performance.now();
-                    try {
-                        const probe = await fetch(proxyUrl, {
-                            headers: { Range: 'bytes=0-127' },
-                            signal: controller.signal,
-                        });
-                        clearTimeout(timer);
-                        if (!probe || !probe.ok) return null;
-                        const head = (await probe.text()).trimStart();
-                        if (head.startsWith('#EXTM3U') && !head.toLowerCase().includes('enc-aesgcm')) {
-                            const latency = performance.now() - start;
-                            return { server: serverName, proxyUrl, latency };
-                        }
-                        return null;
-                    } catch {
-                        clearTimeout(timer);
-                        return null;
-                    }
+            const commitSource = (server: string, nextSource: VideoSource, finalUrl: string) => {
+                if (cancelled) return;
+                currentServerRef.current = server;
+                activeContextRef.current = {
+                    slug,
+                    episode: currentEpisode,
+                    server,
+                    retryKey,
+                    resolved: true,
                 };
-
-                const probeManifest = async (proxyUrl: string): Promise<boolean> => {
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 3500);
-                    try {
-                        const probe = await fetch(proxyUrl, {
-                            headers: { Range: 'bytes=0-127' },
-                            signal: controller.signal,
-                        });
-                        clearTimeout(timer);
-                        if (!probe || !probe.ok) return false;
-                        const head = (await probe.text()).trimStart();
-                        return head.startsWith('#EXTM3U') && !head.toLowerCase().includes('enc-aesgcm');
-                    } catch {
-                        clearTimeout(timer);
-                        return false;
+                if (server && server !== reqServer) {
+                    onServerFallbackRef.current?.(server);
+                }
+                if (activeStreamUrlRef.current === finalUrl) {
+                    setLoading(false);
+                    if (nextSource.isEmbed) {
+                        setBuffering(false);
                     }
+                    return;
+                }
+                activeStreamUrlRef.current = finalUrl;
+                setSource(nextSource);
+                if (nextSource.isEmbed) {
+                    setBuffering(false);
+                }
+                setPlayerError(false);
+                setLoading(false);
+            };
+
+            const buildAbort = (ms: number, parentSignal?: AbortSignal) => {
+                const ctrl = new AbortController();
+                const onParent = () => ctrl.abort();
+                parentSignal?.addEventListener('abort', onParent);
+                const timer = setTimeout(() => ctrl.abort(), ms);
+                return {
+                    signal: ctrl.signal,
+                    cleanup: () => {
+                        clearTimeout(timer);
+                        parentSignal?.removeEventListener('abort', onParent);
+                    },
                 };
+            };
 
-                // If user pinned a specific server, probe/load that preferred server first
-                if (selectedServer) {
-                    const preferredEp = movie.episodes?.find(e =>
-                        e.number === currentEpisode &&
-                        (e.serverName || e.server_name) === selectedServer
-                    );
-                    if (preferredEp?.url) {
-                        const rawUrl = preferredEp.url;
-                        const isDirectM3U8 = rawUrl.includes('.m3u8') || rawUrl.includes('index.m3u8');
-                        const isEmbed = rawUrl.includes('embed.php') || rawUrl.includes('/embed/');
-
-                        if (isDirectM3U8) {
-                            const probeRes = await probeDirectServer(selectedServer, rawUrl);
-                            if (probeRes) {
-                                currentServerRef.current = selectedServer;
-                                if (activeStreamUrlRef.current === probeRes.proxyUrl) {
-                                    setLoading(false);
-                                    return;
-                                }
-                                activeStreamUrlRef.current = probeRes.proxyUrl;
-                                setSource({
-                                    stream_url: probeRes.proxyUrl,
-                                    resolution: 'HD',
-                                    format_id: 'hls'
-                                });
-                                setLoading(false);
-                                return;
-                            }
-                        } else if (isEmbed) {
-                            currentServerRef.current = selectedServer;
-                            if (activeStreamUrlRef.current === rawUrl) {
-                                setLoading(false);
-                                return;
-                            }
-                            activeStreamUrlRef.current = rawUrl;
-                            setSource({
-                                stream_url: rawUrl,
-                                isEmbed: true,
-                                format_id: 'embed',
-                                resolution: '1080p'
-                            });
-                            setLoading(false);
-                            return;
-                        } else {
-                            // Non-m3u8 embed page: resolve via backend
-                            const res = await fetch(`/api/extract`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ url: rawUrl })
-                            }).catch(() => null);
-
-                            if (res && res.ok) {
-                                const data = await res.json();
-                                const rawStreamUrl = data.url || data.stream_url || '';
-                                if (rawStreamUrl) {
-                                    const isEmbedPage = data.format_id === 'embed' || data.ext === 'embed' || data.isEmbed === true;
-                                    const needsProxy = !isEmbedPage && rawStreamUrl.startsWith('http');
-                                    const finalUrl = needsProxy
-                                        ? `/api/stream?url=${encodeURIComponent(rawStreamUrl)}`
-                                        : rawStreamUrl;
-
-                                    if (isEmbedPage || (await probeManifest(finalUrl))) {
-                                        currentServerRef.current = selectedServer;
-                                        if (activeStreamUrlRef.current === finalUrl) {
-                                            setLoading(false);
-                                            return;
-                                        }
-                                        activeStreamUrlRef.current = finalUrl;
-                                        setSource({
-                                            ...data,
-                                            stream_url: finalUrl
-                                        });
-                                        setLoading(false);
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    }
+            const probeManifest = async (proxyUrl: string, parentSignal?: AbortSignal): Promise<boolean> => {
+                const { signal, cleanup } = buildAbort(7000, parentSignal);
+                try {
+                    const probe = await fetch(proxyUrl, {
+                        headers: { Range: 'bytes=0-127' },
+                        signal,
+                    });
+                    cleanup();
+                    if (!probe || !probe.ok) return false;
+                    const head = (await probe.text()).trimStart();
+                    return head.startsWith('#EXTM3U') && !head.toLowerCase().includes('enc-aesgcm');
+                } catch {
+                    cleanup();
+                    return false;
                 }
+            };
 
-                // Concurrent probing: ONLY run on initial load when user hasn't selected a server (!selectedServer)
-                if (!selectedServer) {
-                    const directCandidates: { server: string; url: string }[] = [];
-                    for (const server of allServerNames) {
-                        const ep = movie.episodes?.find(e =>
-                            e.number === currentEpisode &&
-                            (e.serverName || e.server_name) === server
-                        );
-                        if (ep?.url && (ep.url.includes('.m3u8') || ep.url.includes('index.m3u8'))) {
-                            directCandidates.push({ server, url: ep.url });
-                        }
-                    }
-
-                    if (directCandidates.length > 0) {
-                        const probeResults = await Promise.all(
-                            directCandidates.map(c => probeDirectServer(c.server, c.url))
-                        );
-                        const validProbes = probeResults
-                            .filter((p): p is { server: string; proxyUrl: string; latency: number } => p !== null)
-                            .sort((a, b) => a.latency - b.latency);
-
-                        if (validProbes.length > 0) {
-                            const fastest = validProbes[0];
-                            currentServerRef.current = fastest.server;
-                            onServerFallbackRef.current?.(fastest.server);
-
-                            if (activeStreamUrlRef.current === fastest.proxyUrl) {
-                                setLoading(false);
-                                return;
-                            }
-                            activeStreamUrlRef.current = fastest.proxyUrl;
-                            setSource({
-                                stream_url: fastest.proxyUrl,
-                                resolution: 'HD',
-                                format_id: 'hls'
-                            });
-                            setLoading(false);
-                            return;
-                        }
-                    }
+            const probeVideoStream = async (proxyUrl: string, parentSignal?: AbortSignal): Promise<boolean> => {
+                const { signal, cleanup } = buildAbort(7000, parentSignal);
+                try {
+                    const probe = await fetch(proxyUrl, {
+                        headers: { Range: 'bytes=0-63' },
+                        signal,
+                    });
+                    cleanup();
+                    if (!probe || !probe.ok) return false;
+                    const ct = (probe.headers?.get?.('Content-Type') || '').toLowerCase();
+                    if (ct.includes('text/html')) return false;
+                    return true;
+                } catch {
+                    cleanup();
+                    return false;
                 }
+            };
 
-                // Fallback sequential path (including embed extractors if direct m3u8 is not available)
-                const candidates = selectedServer
-                    ? [selectedServer, ...allServerNames.filter(s => s !== selectedServer)]
-                    : allServerNames;
+            const probeDirectCandidate = async (
+                serverName: string,
+                directUrl: string,
+                parentSignal?: AbortSignal
+            ): Promise<{ server: string; proxyUrl: string; formatId: 'hls' | 'mp4'; latency: number } | null> => {
+                const proxyUrl = `/api/stream?url=${encodeURIComponent(directUrl)}`;
+                const start = performance.now();
+                const isHls = isDirectHlsUrl(directUrl);
+                const isVideo = isDirectVideoUrl(directUrl);
+                if (!isHls && !isVideo) return null;
 
-                for (const server of candidates) {
-                    const ep = movie.episodes?.find(e =>
-                        e.number === currentEpisode &&
-                        (e.serverName || e.server_name) === server
-                    ) || movie.episodes?.find(e => e.number === currentEpisode) || movie.episodes?.[0];
+                const ok = isHls
+                    ? await probeManifest(proxyUrl, parentSignal)
+                    : await probeVideoStream(proxyUrl, parentSignal);
+                if (!ok) return null;
 
-                    const rawUrl = ep.url;
-                    const isDirectM3U8 = rawUrl.includes('.m3u8') || rawUrl.includes('index.m3u8');
-                    const isEmbed = rawUrl.includes('embed.php') || rawUrl.includes('/embed/');
+                return {
+                    server: serverName,
+                    proxyUrl,
+                    formatId: isHls ? 'hls' : 'mp4',
+                    latency: performance.now() - start,
+                };
+            };
 
-                    if (isDirectM3U8) {
-                        const proxyUrl = `/api/stream?url=${encodeURIComponent(rawUrl)}`;
-                        if (!(await probeManifest(proxyUrl))) continue;
-                        currentServerRef.current = server;
-                        if (server !== selectedServer) onServerFallbackRef.current?.(server);
-                        if (activeStreamUrlRef.current === proxyUrl) {
-                            setLoading(false);
-                            return;
-                        }
-                        activeStreamUrlRef.current = proxyUrl;
-                        setSource({
-                            stream_url: proxyUrl,
-                            resolution: 'HD',
-                            format_id: 'hls'
-                        });
-                        setLoading(false);
-                        return;
-                    } else if (isEmbed) {
-                        currentServerRef.current = server;
-                        if (server !== selectedServer) onServerFallbackRef.current?.(server);
-                        if (activeStreamUrlRef.current === rawUrl) {
-                            setLoading(false);
-                            return;
-                        }
-                        activeStreamUrlRef.current = rawUrl;
-                        setSource({
-                            stream_url: rawUrl,
-                            isEmbed: true,
-                            format_id: 'embed',
-                            resolution: '1080p'
-                        });
-                        setLoading(false);
-                        return;
-                    }
-
-                    // Embed page → extract a real stream via the backend
+            const extractRemote = async (rawUrl: string): Promise<{ source: VideoSource; isEmbed: boolean; finalUrl: string } | null> => {
+                const { signal, cleanup } = buildAbort(15000, effectAbort.signal);
+                try {
                     const res = await fetch(`/api/extract`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ url: ep.url })
-                    }).catch(() => null);
-                    if (!res || !res.ok) continue;
+                        body: JSON.stringify({ url: rawUrl }),
+                        signal,
+                    });
+                    cleanup();
+                    if (!res || !res.ok) return null;
                     const data = await res.json();
-                    const rawStreamUrl = data.url || data.stream_url || '';
-                    if (!rawStreamUrl) continue;
+                    const rawStreamUrl = String(data.url || data.stream_url || '').trim();
+                    if (!rawStreamUrl) return null;
 
-                    const isEmbedPage = data.format_id === 'embed' || data.ext === 'embed' || data.isEmbed === true;
+                    const isEmbedPage =
+                        data.format_id === 'embed' ||
+                        data.ext === 'embed' ||
+                        data.isEmbed === true ||
+                        isLikelyEmbedUrl(rawStreamUrl);
                     const needsProxy = !isEmbedPage && rawStreamUrl.startsWith('http');
                     const finalUrl = needsProxy
                         ? `/api/stream?url=${encodeURIComponent(rawStreamUrl)}`
                         : rawStreamUrl;
 
-                    if (!isEmbedPage && !(await probeManifest(finalUrl))) continue;
-
-                    currentServerRef.current = server;
-                    if (server !== selectedServer) onServerFallbackRef.current?.(server);
-                    if (activeStreamUrlRef.current === finalUrl) {
-                        setLoading(false);
-                        return;
+                    if (isEmbedPage) {
+                        return {
+                            isEmbed: true,
+                            finalUrl,
+                            source: {
+                                ...data,
+                                stream_url: finalUrl,
+                                isEmbed: true,
+                                format_id: 'embed',
+                                resolution: data.resolution || 'HD',
+                            },
+                        };
                     }
-                    activeStreamUrlRef.current = finalUrl;
-                    setSource({
-                        ...data,
-                        stream_url: finalUrl
-                    });
-                    setLoading(false);
+
+                    const isHlsExtracted =
+                        data.format_id === 'hls' ||
+                        data.format_id === 'm3u8' ||
+                        data.ext === 'm3u8' ||
+                        isDirectHlsUrl(rawStreamUrl);
+
+                    const live = isHlsExtracted
+                        ? await probeManifest(finalUrl, effectAbort.signal)
+                        : await probeVideoStream(finalUrl, effectAbort.signal);
+                    if (!live) return null;
+
+                    return {
+                        isEmbed: false,
+                        finalUrl,
+                        source: {
+                            ...data,
+                            stream_url: finalUrl,
+                            format_id: data.format_id || (isHlsExtracted ? 'hls' : 'mp4'),
+                        },
+                    };
+                } catch {
+                    cleanup();
+                    return null;
+                }
+            };
+
+            try {
+                const episodes = movie.episodes ?? [];
+                const allServerNames = Array.from(new Set(
+                    episodes
+                        .map(e => e.serverName || e.server_name)
+                        .filter((s): s is string => !!s)
+                ));
+
+                const findEpForServer = (srv: string) =>
+                    episodes.find(e => e.number === currentEpisode && (e.serverName || e.server_name) === srv) ||
+                    (episodes.filter(e => (e.serverName || e.server_name) === srv).length === 1
+                        ? episodes.find(e => (e.serverName || e.server_name) === srv)
+                        : undefined);
+
+                const collectEmbedUrl = (ep: (typeof episodes)[number] | undefined): string => {
+                    if (!ep) return '';
+                    const explicitEmbed = (ep.embedUrl || ep.embed_url || '').trim();
+                    if (explicitEmbed) return explicitEmbed;
+                    const u = (ep.url || '').trim();
+                    if (u && isLikelyEmbedUrl(u)) return u;
+                    return '';
+                };
+
+                // Stage 1: If user pinned a specific server, try direct -> extract -> embed on that server first.
+                if (reqServer) {
+                    const preferredEp = findEpForServer(reqServer);
+                    if (preferredEp) {
+                        const rawUrl = (preferredEp.url || '').trim();
+                        if (rawUrl && (isDirectHlsUrl(rawUrl) || isDirectVideoUrl(rawUrl))) {
+                            const probeRes = await probeDirectCandidate(reqServer, rawUrl, effectAbort.signal);
+                            if (probeRes) {
+                                commitSource(reqServer, {
+                                    stream_url: probeRes.proxyUrl,
+                                    resolution: 'HD',
+                                    format_id: probeRes.formatId,
+                                }, probeRes.proxyUrl);
+                                return;
+                            }
+                        } else if (rawUrl && !isLikelyEmbedUrl(rawUrl)) {
+                            const extracted = await extractRemote(rawUrl);
+                            if (extracted) {
+                                commitSource(reqServer, extracted.source, extracted.finalUrl);
+                                return;
+                            }
+                        }
+                        const embedFallback = collectEmbedUrl(preferredEp);
+                        if (embedFallback) {
+                            commitSource(reqServer, {
+                                stream_url: embedFallback,
+                                isEmbed: true,
+                                format_id: 'embed',
+                                resolution: 'HD',
+                            }, embedFallback);
+                            return;
+                        }
+                    }
+                }
+
+                // Stage 2: Initial load (!selectedServer): race all direct HLS/MP4 candidates concurrently (first valid wins).
+                if (!reqServer) {
+                    const directCandidates: { server: string; url: string }[] = [];
+                    for (const server of allServerNames) {
+                        const ep = findEpForServer(server);
+                        if (ep?.url && (isDirectHlsUrl(ep.url) || isDirectVideoUrl(ep.url))) {
+                            directCandidates.push({ server, url: ep.url });
+                        }
+                    }
+
+                    if (directCandidates.length > 0) {
+                        const fastest = await raceFirstValid(
+                            directCandidates.map(c => (sig: AbortSignal) => probeDirectCandidate(c.server, c.url, sig)),
+                            effectAbort.signal
+                        );
+                        if (fastest) {
+                            commitSource(fastest.server, {
+                                stream_url: fastest.proxyUrl,
+                                resolution: 'HD',
+                                format_id: fastest.formatId,
+                            }, fastest.proxyUrl);
+                            return;
+                        }
+                    }
+                }
+
+                // Stage 3: Sequential server fallback across remaining servers (direct retry, extraction, and embed collection).
+                const candidates = reqServer
+                    ? [reqServer, ...allServerNames.filter(s => s !== reqServer)]
+                    : allServerNames;
+
+                const embedFallbacks: Array<{ server: string; url: string }> = [];
+                const pushEmbedFallback = (server: string, embedUrl: string) => {
+                    if (!embedUrl) return;
+                    if (!embedFallbacks.some(f => f.server === server && f.url === embedUrl)) {
+                        embedFallbacks.push({ server, url: embedUrl });
+                    }
+                };
+
+                for (const server of candidates) {
+                    if (cancelled) return;
+                    const ep = findEpForServer(server) ||
+                        episodes.find(e => e.number === currentEpisode) ||
+                        episodes[0];
+                    if (!ep) continue;
+
+                    const explicitEmbed = collectEmbedUrl(ep);
+                    if (explicitEmbed) {
+                        pushEmbedFallback(server, explicitEmbed);
+                    }
+
+                    const rawUrl = (ep.url || '').trim();
+                    if (!rawUrl) continue;
+
+                    // Skip re-probing direct candidates on initial load since Stage 2 already probed all of them.
+                    if (isDirectHlsUrl(rawUrl) || isDirectVideoUrl(rawUrl)) {
+                        if (reqServer && server !== reqServer) {
+                            const probeRes = await probeDirectCandidate(server, rawUrl, effectAbort.signal);
+                            if (probeRes) {
+                                commitSource(server, {
+                                    stream_url: probeRes.proxyUrl,
+                                    resolution: 'HD',
+                                    format_id: probeRes.formatId,
+                                }, probeRes.proxyUrl);
+                                return;
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (isLikelyEmbedUrl(rawUrl)) {
+                        pushEmbedFallback(server, rawUrl);
+                        continue;
+                    }
+
+                    const extracted = await extractRemote(rawUrl);
+                    if (extracted) {
+                        if (extracted.isEmbed) {
+                            pushEmbedFallback(server, extracted.finalUrl);
+                        } else {
+                            commitSource(server, extracted.source, extracted.finalUrl);
+                            return;
+                        }
+                    }
+                }
+
+                // Also collect any remaining episode embed URLs not tied to named servers.
+                for (const ep of episodes) {
+                    if (ep.number !== currentEpisode && episodes.length > 1) continue;
+                    const emb = collectEmbedUrl(ep);
+                    if (emb) {
+                        pushEmbedFallback(ep.serverName || ep.server_name || 'Default', emb);
+                    }
+                }
+
+                // Stage 4: Play best available embed iframe fallback.
+                if (embedFallbacks.length > 0) {
+                    const chosenEmbed = embedFallbacks[0];
+                    commitSource(chosenEmbed.server, {
+                        stream_url: chosenEmbed.url,
+                        isEmbed: true,
+                        format_id: 'embed',
+                        resolution: 'HD',
+                    }, chosenEmbed.url);
                     return;
                 }
 
-                // No server produced a playable stream
-                console.error("No playable stream found for episode", currentEpisode);
+                // Stage 5: No server produced any playable stream or embed fallback.
+                if (!cancelled) {
+                    console.error('No playable stream found for episode', currentEpisode);
+                    activeStreamUrlRef.current = '';
+                    setSource(null);
+                    setBuffering(false);
+                    setPlayerError(true);
+                    setLoading(false);
+                }
             } catch {
-                console.error("Failed to extract stream");
-            } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    console.error('Failed to extract stream');
+                    activeStreamUrlRef.current = '';
+                    setSource(null);
+                    setBuffering(false);
+                    setPlayerError(true);
+                    setLoading(false);
+                }
             }
         };
 
         fetchStream();
+
+        return () => {
+            cancelled = true;
+            effectAbort.abort();
+        };
     }, [movie, currentEpisode, slug, selectedServer, retryKey]);
 
     // Automatic stream switching on stall or fatal network errors
@@ -526,6 +704,11 @@ export const useWatchMovie = (
 
     // Save progress periodically and seek to saved position
     useEffect(() => {
+        if (source?.isEmbed) {
+            setBuffering(false);
+            setPlayerError(false);
+            return;
+        }
         if (!source || !videoRef.current || !slug) return;
 
         const video = videoRef.current;
@@ -549,7 +732,7 @@ export const useWatchMovie = (
         currentSubtitleRef.current = -1;
         setCurrentSubtitle(-1);
 
-        // Load sidecar subtitles for current episode (e.g. from VSMOV)
+        // Load sidecar subtitles for current episode
         const currentEp = movieRef.current?.episodes?.find(e =>
             e.number === currentEpisode &&
             (!currentServerRef.current || (e.serverName || e.server_name) === currentServerRef.current)
@@ -1078,6 +1261,8 @@ export const useWatchMovie = (
     }, []);
 
     const retryStream = useCallback(() => {
+        activeStreamUrlRef.current = '';
+        activeContextRef.current = null;
         setPlayerError(false);
         setEpisodeEnded(false);
         setRetryKey(k => k + 1);

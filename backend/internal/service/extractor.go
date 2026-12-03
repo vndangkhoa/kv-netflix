@@ -39,12 +39,14 @@ func NewVideoExtractor() *VideoExtractor {
 // Clients that cannot render embeds (Android TV / mobile) receive a direct
 // m3u8/mp4 URL from stage 2/3 in almost all cases.
 func (e *VideoExtractor) Extract(url string, quality string) (*VideoInfo, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	// 1) Direct provider URLs pass straight through.
 	lower := strings.ToLower(url)
-	if strings.Contains(lower, ".m3u8") || strings.Contains(lower, ".mp4") {
+	isEmbedPath := strings.Contains(lower, "embed.php") || strings.Contains(lower, "/embed/")
+	if !isEmbedPath && (strings.Contains(lower, ".m3u8") || strings.Contains(lower, ".mp4") ||
+		strings.Contains(lower, ".mpd") || strings.Contains(lower, ".webm")) {
 		ext := extOfStream(url)
 		return &VideoInfo{
 			StreamURL:  url,
@@ -56,7 +58,10 @@ func (e *VideoExtractor) Extract(url string, quality string) (*VideoInfo, error)
 
 	// 2) Embed crawler: server-side resolution of nested iframes/JS.
 	log.Printf("[extractor] resolving embed page: %s", url)
-	if streamURL, ext := e.resolver.ResolveDirectStream(ctx, url); streamURL != "" {
+	resolveCtx, resolveCancel := context.WithTimeout(ctx, 12*time.Second)
+	streamURL, ext := e.resolver.ResolveDirectStream(resolveCtx, url)
+	resolveCancel()
+	if streamURL != "" {
 		log.Printf("[extractor] embed resolved to direct stream: %s", streamURL)
 		formatID := ext
 		resolution := "HD"
@@ -71,7 +76,10 @@ func (e *VideoExtractor) Extract(url string, quality string) (*VideoInfo, error)
 	// 3) yt-dlp as the heavy-duty fallback (handles protected players,
 	//    DRM-less obfuscation, known extractors the crawler cannot reach).
 	log.Printf("[extractor] embed crawler failed, trying yt-dlp for: %s", url)
-	if info, err := e.extractWithYtDlp(ctx, url, quality); err == nil && info.StreamURL != "" && info.Ext != "embed" {
+	ytCtx, ytCancel := context.WithTimeout(ctx, 12*time.Second)
+	info, err := e.extractWithYtDlp(ytCtx, url, quality)
+	ytCancel()
+	if err == nil && info.StreamURL != "" && info.Ext != "embed" {
 		return info, nil
 	}
 

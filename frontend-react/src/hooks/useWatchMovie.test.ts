@@ -254,3 +254,216 @@ describe('useWatchMovie subtitle track loading', () => {
         unmount();
     });
 });
+
+describe('useWatchMovie stream probing and fallback', () => {
+    beforeEach(() => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null,
+            setItem: (k: string, v: string) => { store.set(k, String(v)); },
+            removeItem: (k: string) => { store.delete(k); },
+            clear: () => { store.clear(); },
+        });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('plays direct MP4 streams through /api/stream without requiring #EXTM3U', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url === '/api/videos/sample-mp4') {
+                return new Response(JSON.stringify({
+                    id: 'mp4-1',
+                    title: 'Sample MP4',
+                    slug: 'sample-mp4',
+                    description: 'Test',
+                    thumbnail: '',
+                    category: 'movies',
+                    episodes: [
+                        {
+                            number: 1,
+                            title: 'Full',
+                            url: 'https://cdn.example.org/video/sample.mp4',
+                            serverName: 'MP4 Server',
+                        },
+                    ],
+                }), { status: 200 });
+            }
+            if (url.startsWith('/api/stream?url=')) {
+                return new Response('ftypisom', {
+                    status: 206,
+                    headers: { 'Content-Type': 'video/mp4' },
+                });
+            }
+            return new Response('', { status: 404 });
+        }));
+
+        const { result, unmount } = renderHook(() => useWatchMovie('sample-mp4', '1'));
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.source?.format_id).toBe('mp4');
+        });
+        expect(result.current.source?.stream_url).toBe('/api/stream?url=' + encodeURIComponent('https://cdn.example.org/video/sample.mp4'));
+        expect(result.current.playerError).toBe(false);
+        unmount();
+    });
+
+    it('falls back to embedUrl when direct m3u8 probe fails and clears buffering', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url === '/api/videos/dead-hls') {
+                return new Response(JSON.stringify({
+                    id: 'hls-dead',
+                    title: 'Dead HLS',
+                    slug: 'dead-hls',
+                    description: 'Test',
+                    thumbnail: '',
+                    category: 'movies',
+                    episodes: [
+                        {
+                            number: 1,
+                            title: 'Ep 1',
+                            url: 'https://dead.example.org/ep1.m3u8',
+                            embedUrl: 'https://player.example.org/embed/ep1',
+                            serverName: 'Mirror 1',
+                        },
+                    ],
+                }), { status: 200 });
+            }
+            if (url.startsWith('/api/stream?url=')) {
+                return new Response('<html>404</html>', { status: 404 });
+            }
+            return new Response('', { status: 404 });
+        }));
+
+        const { result, unmount } = renderHook(() => useWatchMovie('dead-hls', '1'));
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.source?.isEmbed).toBe(true);
+        });
+        expect(result.current.source?.stream_url).toBe('https://player.example.org/embed/ep1');
+        expect(result.current.buffering).toBe(false);
+        expect(result.current.playerError).toBe(false);
+        unmount();
+    });
+
+    it('loads embed-only episode URLs directly as iframe sources', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url === '/api/videos/embed-only') {
+                return new Response(JSON.stringify({
+                    id: 'emb-1',
+                    title: 'Embed Only',
+                    slug: 'embed-only',
+                    description: 'Test',
+                    thumbnail: '',
+                    category: 'movies',
+                    episodes: [
+                        {
+                            number: 1,
+                            title: 'Ep 1',
+                            url: 'https://player.example.org/embed/123',
+                            serverName: 'Embed Server',
+                        },
+                    ],
+                }), { status: 200 });
+            }
+            return new Response('', { status: 404 });
+        }));
+
+        const { result, unmount } = renderHook(() => useWatchMovie('embed-only', '1'));
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.source?.isEmbed).toBe(true);
+        });
+        expect(result.current.source?.stream_url).toBe('https://player.example.org/embed/123');
+        expect(result.current.buffering).toBe(false);
+        expect(result.current.playerError).toBe(false);
+        unmount();
+    });
+
+    it('calls /api/extract for non-direct player pages and plays extracted HLS', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url === '/api/videos/extract-hls') {
+                return new Response(JSON.stringify({
+                    id: 'ext-1',
+                    title: 'Extract HLS',
+                    slug: 'extract-hls',
+                    description: 'Test',
+                    thumbnail: '',
+                    category: 'movies',
+                    episodes: [
+                        {
+                            number: 1,
+                            title: 'Ep 1',
+                            url: 'https://player.example.org/watch/123',
+                            serverName: 'Extractor Server',
+                        },
+                    ],
+                }), { status: 200 });
+            }
+            if (url === '/api/extract' && init?.method === 'POST') {
+                return new Response(JSON.stringify({
+                    url: 'https://cdn.example.org/resolved/master.m3u8',
+                    format_id: 'm3u8',
+                    ext: 'm3u8',
+                }), { status: 200 });
+            }
+            if (url.startsWith('/api/stream?url=')) {
+                return new Response('#EXTM3U\n#EXT-X-VERSION:3\n', { status: 200 });
+            }
+            return new Response('', { status: 404 });
+        }));
+
+        const { result, unmount } = renderHook(() => useWatchMovie('extract-hls', '1'));
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.source?.format_id).toBe('m3u8');
+        });
+        expect(result.current.source?.stream_url).toBe('/api/stream?url=' + encodeURIComponent('https://cdn.example.org/resolved/master.m3u8'));
+        expect(result.current.playerError).toBe(false);
+        unmount();
+    });
+
+    it('sets playerError when all servers fail and no embed fallback exists', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+            const url = String(input);
+            if (url === '/api/videos/all-fail') {
+                return new Response(JSON.stringify({
+                    id: 'fail-1',
+                    title: 'All Fail',
+                    slug: 'all-fail',
+                    description: 'Test',
+                    thumbnail: '',
+                    category: 'movies',
+                    episodes: [
+                        {
+                            number: 1,
+                            title: 'Ep 1',
+                            url: 'https://dead.example.org/broken.m3u8',
+                            serverName: 'Dead Server',
+                        },
+                    ],
+                }), { status: 200 });
+            }
+            if (url.startsWith('/api/stream?url=')) {
+                return new Response('<html>502</html>', { status: 502 });
+            }
+            return new Response('', { status: 404 });
+        }));
+
+        const { result, unmount } = renderHook(() => useWatchMovie('all-fail', '1'));
+        await waitFor(() => {
+            expect(result.current.loading).toBe(false);
+            expect(result.current.playerError).toBe(true);
+        });
+        expect(result.current.source).toBeNull();
+        expect(result.current.buffering).toBe(false);
+        unmount();
+    });
+});

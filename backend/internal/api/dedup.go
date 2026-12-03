@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"unicode"
@@ -186,6 +187,14 @@ func (h *Handler) mergeMovieMetadata(existing, incoming *models.RophimMovie) {
 			if existing.Episodes[idx].URL == "" && newEp.URL != "" {
 				existing.Episodes[idx].URL = newEp.URL
 				existing.Episodes[idx].Title = newEp.Title
+			} else if !isDirectStreamURL(existing.Episodes[idx].URL) && isDirectStreamURL(newEp.URL) {
+				if existing.Episodes[idx].EmbedURL == "" && strings.TrimSpace(existing.Episodes[idx].URL) != "" {
+					existing.Episodes[idx].EmbedURL = existing.Episodes[idx].URL
+				}
+				existing.Episodes[idx].URL = newEp.URL
+				if newEp.Title != "" {
+					existing.Episodes[idx].Title = newEp.Title
+				}
 			}
 			if len(existing.Episodes[idx].Subtitles) == 0 && len(newEp.Subtitles) > 0 {
 				existing.Episodes[idx].Subtitles = newEp.Subtitles
@@ -198,6 +207,40 @@ func (h *Handler) mergeMovieMetadata(existing, incoming *models.RophimMovie) {
 			existing.Episodes = append(existing.Episodes, newEp)
 		}
 	}
+}
+
+// streamURLPriority ranks playback URLs for sorting and deduplication:
+// 2 = direct HLS (.m3u8), 1 = direct video/DASH (.mp4/.mpd/.webm), 0 = embed or extractable HTTP(S) page.
+func streamURLPriority(raw string) int {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return -1
+	}
+	lower := strings.ToLower(trimmed)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		return -1
+	}
+
+	target := lower
+	if parsed, err := url.Parse(lower); err == nil && parsed.Path != "" {
+		target = parsed.Path
+	}
+
+	if strings.Contains(target, "embed.php") || strings.Contains(target, "/embed/") {
+		return 0
+	}
+	if strings.Contains(target, ".m3u8") || strings.Contains(lower, ".m3u8") {
+		return 2
+	}
+	if strings.Contains(target, ".mp4") || strings.Contains(target, ".mpd") || strings.Contains(target, ".webm") ||
+		strings.Contains(lower, ".mp4") || strings.Contains(lower, ".mpd") || strings.Contains(lower, ".webm") {
+		return 1
+	}
+	return 0
+}
+
+func isDirectStreamURL(raw string) bool {
+	return streamURLPriority(raw) > 0
 }
 
 func moviesMatch(a, b *models.RophimMovie) bool {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
@@ -51,6 +52,14 @@ type Handler struct {
 	JWTSecret     []byte
 	StreamClient  *http.Client
 	PublicURL     string
+	validateURLFn func(string) error
+}
+
+func (h *Handler) checkURL(rawURL string) error {
+	if h != nil && h.validateURLFn != nil {
+		return h.validateURLFn(rawURL)
+	}
+	return validateURL(rawURL)
 }
 
 func NewHandler(
@@ -271,7 +280,7 @@ func (h *Handler) ExtractVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateURL(req.URL); err != nil {
+	if err := h.checkURL(req.URL); err != nil {
 		http.Error(w, "invalid URL: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -296,7 +305,7 @@ func (h *Handler) ProxyImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateURL(imgURL); err != nil {
+	if err := h.checkURL(imgURL); err != nil {
 		http.Error(w, "invalid URL: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -404,17 +413,25 @@ func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 	if primaryMovie == nil {
 		// Fallback: search active providers by slug keywords when exact slug fails.
 		searchQuery := strings.ReplaceAll(slug, "-", " ")
+		targetSlugKey := normalizeKey(slug)
 		for idx, provider := range providers {
 			results, err := provider.Search(searchQuery, 1)
 			if err != nil || len(results) == 0 {
 				continue
 			}
+			chosenSlug := results[0].Slug
+			for _, res := range results {
+				if normalizeKey(res.Slug) == targetSlugKey && targetSlugKey != "" {
+					chosenSlug = res.Slug
+					break
+				}
+			}
 			var list []models.RophimMovie
 			if mp, ok := provider.(addon.MultiDetailProvider); ok {
-				if details, err := mp.GetMovieDetails(results[0].Slug); err == nil && len(details) > 0 {
+				if details, err := mp.GetMovieDetails(chosenSlug); err == nil && len(details) > 0 {
 					list = details
 				}
-			} else if movie, err := provider.GetMovieDetail(results[0].Slug); err == nil && movie != nil {
+			} else if movie, err := provider.GetMovieDetail(chosenSlug); err == nil && movie != nil {
 				list = []models.RophimMovie{*movie}
 			}
 			if len(list) > 0 {
@@ -481,43 +498,57 @@ func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 	}
 	mergeWg.Wait()
 
-	sort.SliceStable(primaryMovie.Episodes, func(i, j int) bool {
-		epI, epJ := primaryMovie.Episodes[i], primaryMovie.Episodes[j]
-		if epI.Number != epJ.Number {
-			return epI.Number < epJ.Number
-		}
-		isDirectI := strings.Contains(strings.ToLower(epI.URL), ".m3u8")
-		isDirectJ := strings.Contains(strings.ToLower(epJ.URL), ".m3u8")
-		if isDirectI != isDirectJ {
-			return isDirectI
-		}
-		return epI.ServerName < epJ.ServerName
-	})
-
-	// Strictly enforce direct streamable media (.m3u8, .mp4, .mpd) for all episodes.
-	// Android TV (ExoPlayer) and Android mobile apps will crash if handed HTML iframe pages.
+	// Normalize episode URLs and keep all valid HTTP(S) episodes (direct streams as well as
+	// embed/extractable player pages) so /api/extract and embed fallback continue to work.
 	if len(primaryMovie.Episodes) > 0 {
-		directOnlyEps := make([]models.Episode, 0, len(primaryMovie.Episodes))
-		seenEpNums := make(map[string]bool)
+		validEps := make([]models.Episode, 0, len(primaryMovie.Episodes))
 		for _, ep := range primaryMovie.Episodes {
-			cleanURL := strings.TrimSpace(ep.URL)
-			if cleanURL == "" {
+			ep.URL = strings.TrimSpace(ep.URL)
+			ep.EmbedURL = strings.TrimSpace(ep.EmbedURL)
+			if ep.URL == "" && ep.EmbedURL != "" {
+				ep.URL = ep.EmbedURL
+			}
+			lowerURL := strings.ToLower(ep.URL)
+			if !strings.HasPrefix(lowerURL, "http://") && !strings.HasPrefix(lowerURL, "https://") {
 				continue
 			}
-
-			lowerURL := strings.ToLower(cleanURL)
-			isDirect := strings.Contains(lowerURL, ".m3u8") || strings.Contains(lowerURL, ".mp4") || strings.Contains(lowerURL, ".mpd")
-			if !isDirect {
-				continue
-			}
-
-			key := fmt.Sprintf("%d-%s", ep.Number, ep.ServerName)
-			if !seenEpNums[key] {
-				seenEpNums[key] = true
-				directOnlyEps = append(directOnlyEps, ep)
-			}
+			validEps = append(validEps, ep)
 		}
-		primaryMovie.Episodes = directOnlyEps
+
+		sort.SliceStable(validEps, func(i, j int) bool {
+			epI, epJ := validEps[i], validEps[j]
+			if epI.Number != epJ.Number {
+				return epI.Number < epJ.Number
+			}
+			prioI := streamURLPriority(epI.URL)
+			prioJ := streamURLPriority(epJ.URL)
+			if prioI != prioJ {
+				return prioI > prioJ
+			}
+			return epI.ServerName < epJ.ServerName
+		})
+
+		dedupedEps := make([]models.Episode, 0, len(validEps))
+		seenIdx := make(map[string]int, len(validEps))
+		for _, ep := range validEps {
+			key := fmt.Sprintf("%d-%s", ep.Number, ep.ServerName)
+			if existingIdx, exists := seenIdx[key]; exists {
+				if dedupedEps[existingIdx].EmbedURL == "" {
+					if ep.EmbedURL != "" {
+						dedupedEps[existingIdx].EmbedURL = ep.EmbedURL
+					} else if !isDirectStreamURL(ep.URL) {
+						dedupedEps[existingIdx].EmbedURL = ep.URL
+					}
+				}
+				if len(dedupedEps[existingIdx].Subtitles) == 0 && len(ep.Subtitles) > 0 {
+					dedupedEps[existingIdx].Subtitles = ep.Subtitles
+				}
+				continue
+			}
+			seenIdx[key] = len(dedupedEps)
+			dedupedEps = append(dedupedEps, ep)
+		}
+		primaryMovie.Episodes = dedupedEps
 	}
 
 	if h.ActorResolver != nil {
@@ -588,6 +619,46 @@ func (h *Handler) GetCountries(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(countries)
 }
 
+func (h *Handler) doStreamRequest(rawURL, rangeHeader string, includeOriginReferer bool, maxAttempts int) (*http.Response, error) {
+	parsedURL, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, err
+	}
+
+	var resp *http.Response
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		req, reqErr := http.NewRequest(http.MethodGet, rawURL, nil)
+		if reqErr != nil {
+			return nil, reqErr
+		}
+
+		req.Header.Set("User-Agent", defaultUserAgent)
+		req.Header.Set("Accept", "*/*")
+		if includeOriginReferer {
+			req.Header.Set("Origin", fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host))
+			req.Header.Set("Referer", fmt.Sprintf("%s://%s/", parsedURL.Scheme, parsedURL.Host))
+		}
+		if cookie := service.StreamCookies(parsedURL.Host); cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
+
+		resp, err = h.StreamClient.Do(req)
+		if err == nil && resp.StatusCode < 500 {
+			return resp, nil
+		}
+		if resp != nil {
+			resp.Body.Close()
+		}
+		if attempt < maxAttempts-1 {
+			time.Sleep(time.Duration(100*(attempt+1)) * time.Millisecond)
+		}
+	}
+	return resp, err
+}
+
 func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 	videoURL := r.URL.Query().Get("url")
 	if videoURL == "" {
@@ -595,7 +666,7 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateURL(videoURL); err != nil {
+	if err := h.checkURL(videoURL); err != nil {
 		http.Error(w, "invalid URL: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -606,50 +677,27 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := http.NewRequest("GET", videoURL, nil)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-
-	req.Header.Set("User-Agent", defaultUserAgent)
-	req.Header.Set("Origin", fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host))
-	req.Header.Set("Referer", fmt.Sprintf("%s://%s/", parsedURL.Scheme, parsedURL.Host))
-	if cookie := service.StreamCookies(parsedURL.Host); cookie != "" {
-		req.Header.Set("Cookie", cookie)
-	}
 	// Manifests are always fetched complete: a ranged 206 on an HLS playlist
 	// (without proper Content-Range semantics) can be mis-cached by browsers
 	// and then served truncated to hls.js, breaking playback.
-	isManifestTarget := strings.HasSuffix(parsedURL.Path, ".m3u8")
+	lowerPath := strings.ToLower(parsedURL.Path)
+	isManifestTarget := strings.HasSuffix(lowerPath, ".m3u8")
+	rangeHeader := ""
 	if !isManifestTarget {
-		if q := r.URL.Query().Get("url"); q != "" {
-			if target, err := url.Parse(q); err == nil {
-				isManifestTarget = strings.HasSuffix(target.Path, ".m3u8")
-			}
-		}
-	}
-	if !isManifestTarget {
-		req.Header.Set("Range", r.Header.Get("Range"))
+		rangeHeader = r.Header.Get("Range")
 	}
 
-	var resp *http.Response
 	maxAttempts := 3
 	if isManifestTarget {
 		maxAttempts = 2
 	}
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		resp, err = h.StreamClient.Do(req)
-		if err == nil && resp.StatusCode < 500 {
-			break
-		}
-		if resp != nil {
-			resp.Body.Close()
-		}
-		if attempt < maxAttempts-1 {
-			time.Sleep(time.Duration(100*(attempt+1)) * time.Millisecond)
-		}
+
+	resp, err := h.doStreamRequest(videoURL, rangeHeader, true, maxAttempts)
+	if err == nil && resp != nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized) {
+		resp.Body.Close()
+		resp, err = h.doStreamRequest(videoURL, rangeHeader, false, 1)
 	}
+
 	if err != nil || resp == nil {
 		if err != nil {
 			http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
@@ -661,40 +709,41 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	contentType := resp.Header.Get("Content-Type")
+	lowerCT := strings.ToLower(contentType)
+	br := bufio.NewReaderSize(resp.Body, 4096)
 
-	// Manifests must be buffered completely so relative URIs can be
-	// rewritten. Everything else (TS/fMP4 segments, MP4s, error pages)
-	// is streamed straight through without buffering.
-	pathIsManifest := strings.HasSuffix(parsedURL.Path, ".m3u8")
-	declaredManifest := strings.Contains(contentType, "mpegurl") ||
-		strings.Contains(contentType, "m3u8")
-	var bodyBytes []byte
-	if pathIsManifest || declaredManifest {
-		bodyBytes, err = io.ReadAll(resp.Body)
-		if err != nil {
-			http.Error(w, "upstream read error: "+err.Error(), http.StatusBadGateway)
-			return
-		}
-	}
+	pathIsManifest := isManifestTarget
+	declaredManifest := strings.Contains(lowerCT, "mpegurl") || strings.Contains(lowerCT, "m3u8")
+
+	peek, _ := br.Peek(64)
+	trimmedPeek := bytes.TrimSpace(bytes.TrimPrefix(peek, []byte("\xef\xbb\xbf")))
+	sniffedHLS := bytes.HasPrefix(bytes.ToUpper(trimmedPeek), []byte("#EXTM3U"))
 
 	// Only rewrite genuine playlists served with a success status. A dead CDN
 	// answering an .m3u8 request with a 404 HTML page must be passed through
 	// untouched so players fail fast instead of choking on mangled markup.
 	isHLS := resp.StatusCode == http.StatusOK &&
-		(bytes.HasPrefix(bodyBytes, []byte("#EXTM3U")) ||
-			declaredManifest ||
-			(pathIsManifest && len(bodyBytes) > 0 && bodyBytes[0] == '#'))
+		(sniffedHLS || declaredManifest || (pathIsManifest && len(trimmedPeek) > 0 && trimmedPeek[0] == '#'))
 
 	if isHLS {
+		bodyBytes, readErr := io.ReadAll(io.LimitReader(br, 10<<20))
+		if readErr != nil {
+			http.Error(w, "upstream read error: "+readErr.Error(), http.StatusBadGateway)
+			return
+		}
 		// Whole-playlist AES-GCM encrypted manifests (#ENC-AESGCM) cannot be
 		// decoded by any standard HLS client — reject rather than serve garbage.
 		if service.IsEncryptedManifest(bodyBytes) {
 			http.Error(w, "stream is encrypted and cannot be proxied", http.StatusUnprocessableEntity)
 			return
 		}
+		finalBaseURL := videoURL
+		if resp.Request != nil && resp.Request.URL != nil {
+			finalBaseURL = resp.Request.URL.String()
+		}
 		// Always serve the complete rewritten manifest with 200 so browsers
 		// never cache a partial playlist.
-		h.handleHLSManifest(w, http.StatusOK, bodyBytes, videoURL)
+		h.handleHLSManifest(w, http.StatusOK, bodyBytes, finalBaseURL)
 		return
 	}
 
@@ -704,12 +753,13 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 
 	// Immutable media segments (.ts, .m4s, .png, .mp4) can be safely cached
 	// by browser cache to avoid repeated roundtrips during playback/seeking.
-	isSegment := strings.HasSuffix(parsedURL.Path, ".ts") ||
-		strings.HasSuffix(parsedURL.Path, ".m4s") ||
-		strings.HasSuffix(parsedURL.Path, ".png") ||
-		strings.HasSuffix(parsedURL.Path, ".mp4") ||
-		strings.Contains(contentType, "video/") ||
-		strings.Contains(contentType, "octet-stream")
+	isSegment := strings.HasSuffix(lowerPath, ".ts") ||
+		strings.HasSuffix(lowerPath, ".m4s") ||
+		strings.HasSuffix(lowerPath, ".png") ||
+		strings.HasSuffix(lowerPath, ".mp4") ||
+		strings.HasSuffix(lowerPath, ".webm") ||
+		strings.Contains(lowerCT, "video/") ||
+		strings.Contains(lowerCT, "octet-stream")
 
 	if isSegment && resp.StatusCode == http.StatusOK {
 		w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=3600")
@@ -719,7 +769,7 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	_, _ = io.Copy(w, br)
 }
 
 var subtitleCache sync.Map // map[string][]models.SubtitleTrack
@@ -734,7 +784,7 @@ func (h *Handler) GetStreamSubtitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateURL(embedURL); err != nil {
+	if err := h.checkURL(embedURL); err != nil {
 		http.Error(w, "invalid URL: "+err.Error(), http.StatusBadRequest)
 		return
 	}

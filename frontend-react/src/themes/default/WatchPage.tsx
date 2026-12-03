@@ -314,7 +314,10 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
     const getRawStreamUrl = (url: string): string => {
         try {
             const u = new URL(url, window.location.origin);
-            return u.searchParams.get('url') || url;
+            if (u.pathname === '/api/stream') {
+                return u.searchParams.get('url') || url;
+            }
+            return url;
         } catch {
             return url;
         }
@@ -984,26 +987,20 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
 
     const serverNames = Object.keys(episodesByServer);
 
-    // Prefer servers with embed URLs (more reliable) over raw m3u8 CDN links that can go stale
+    // Prefer servers offering direct stream links while letting useWatchMovie race all servers on initial load
     const epNum = parseInt(episode || '1');
     const serversWithEpisode = serverNames.filter(server => {
         const eps = episodesByServer[server] || [];
-        return eps.some(e => (e.number === epNum || eps.length === 1) && !!e.url);
+        return eps.some(e => (e.number === epNum || eps.length === 1) && !!(e.url || e.embedUrl || e.embed_url));
     });
     const defaultServer = serversWithEpisode.find(server => {
-        return server.includes('KKPhim') || server.includes('VSMOV') || server.includes('OPhim');
+        const eps = episodesByServer[server] || [];
+        return eps.some(e => {
+            const u = (e.url || '').toLowerCase();
+            return u.includes('.m3u8') || u.includes('.mp4') || u.includes('.mpd');
+        });
     }) || serversWithEpisode[0] || serverNames[0] || '';
     const activeServer = selectedServer && serverNames.includes(selectedServer) ? selectedServer : defaultServer;
-
-    // Seed the selected server once the default becomes known (loaded async
-    // from the API); afterwards only explicit user clicks change it.
-    /* eslint-disable react-hooks/set-state-in-effect */
-    useEffect(() => {
-        if (defaultServer && !selectedServer) {
-            setSelectedServer(defaultServer);
-        }
-    }, [defaultServer, selectedServer]);
-    /* eslint-enable react-hooks/set-state-in-effect */
 
     const currentServerEpisodes = episodesByServer[activeServer] || [];
 
@@ -1082,9 +1079,10 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                 )}
                 {(() => {
                     const activeEpisode = currentServerEpisodes?.find(e => e.number === currentEpisode) || currentServerEpisodes?.[0];
+                    const hasPlayableUrl = Boolean(activeEpisode?.url || activeEpisode?.embedUrl || activeEpisode?.embed_url);
                     // Movie has no episodes at all (e.g. upcoming / now-showing):
                     // invite the user to save it and check back later.
-                    if (!activeEpisode?.url && currentServerEpisodes.length === 0) {
+                    if (!hasPlayableUrl && currentServerEpisodes.length === 0) {
                         return (
                             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
                                 <div className="max-w-lg relative z-10 flex flex-col items-center">
@@ -1110,7 +1108,7 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                             </div>
                         );
                     }
-                    if (!activeEpisode?.url) {
+                    if (!hasPlayableUrl) {
                         return (
                             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
                                 <div className="max-w-lg">
