@@ -17,6 +17,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.*
 import com.streamflow.tv.data.api.ApiClient
+import com.streamflow.tv.data.model.AddAddonRequest
+import com.streamflow.tv.data.model.ScraperAddonDto
+import com.streamflow.tv.data.model.ToggleAddonRequest
 import com.streamflow.tv.data.repository.UserDataRepository
 import com.streamflow.tv.ui.components.UpdateDialog
 import com.streamflow.tv.ui.navigation.LocalNavController
@@ -35,15 +38,26 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val userRepo = remember { UserDataRepository(context) }
 
-    var serverUrl by remember { mutableStateOf(TextFieldValue(ApiClient.baseUrl.removeSuffix("/"))) }
+    var serverUrl by remember { mutableStateOf(TextFieldValue("http://your-nas-ip:8000")) }
+    var addons by remember { mutableStateOf<List<ScraperAddonDto>>(emptyList()) }
+    var newAddonUrl by remember { mutableStateOf(TextFieldValue("")) }
+    var addonStatus by remember { mutableStateOf<String?>(null) }
     val userProfile by userRepo.userProfile.collectAsState(initial = null)
     val navController = LocalNavController.current
     val updateViewModel = remember { com.streamflow.tv.viewmodel.UpdateViewModel(context) }
     val updateState by updateViewModel.uiState.collectAsState()
 
+    fun reloadAddons() {
+        scope.launch {
+            runCatching { ApiClient.api.listAddons().addons }
+                .onSuccess { addons = it }
+        }
+    }
+
     LaunchedEffect(Unit) {
         val savedUrl = userRepo.serverUrl.first()
         serverUrl = TextFieldValue(savedUrl)
+        reloadAddons()
     }
 
     val themes = listOf(
@@ -268,6 +282,129 @@ fun SettingsScreen(
                 style = StreamFlowTheme.typography.bodyMedium,
                 modifier = Modifier.widthIn(max = 500.dp)
             )
+
+            Spacer(Modifier.height(32.dp))
+
+            Text(
+                text = "PROVIDER SOURCES (SCRAPER URLS)",
+                style = StreamFlowTheme.typography.labelSmall.copy(
+                    color = Color.White.copy(alpha = 0.5f)
+                ),
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BasicTextField(
+                    value = newAddonUrl,
+                    onValueChange = { newAddonUrl = it },
+                    textStyle = StreamFlowTheme.typography.titleMedium,
+                    cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier
+                        .width(400.dp)
+                        .background(colors.surfaceVariant, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                )
+
+                Surface(
+                    onClick = {
+                        val url = newAddonUrl.text.trim()
+                        if (url.isNotEmpty()) {
+                            scope.launch {
+                                addonStatus = null
+                                runCatching { ApiClient.api.addAddon(AddAddonRequest(url)) }
+                                    .onSuccess { added ->
+                                        newAddonUrl = TextFieldValue("")
+                                        addonStatus = "Connected: ${added.name}"
+                                        reloadAddons()
+                                    }
+                                    .onFailure { err ->
+                                        addonStatus = "Error: ${err.message ?: "Failed"}"
+                                    }
+                            }
+                        }
+                    },
+                    shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = colors.primary,
+                        focusedContainerColor = colors.accent
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+                ) {
+                    Text(
+                        "Add Source",
+                        style = StreamFlowTheme.typography.labelLarge.copy(color = Color.White),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            addonStatus?.let { msg ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = msg,
+                    style = StreamFlowTheme.typography.bodyMedium.copy(
+                        color = if (msg.startsWith("Error")) Color.Red else Color(0xFF22C55E)
+                    )
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            addons.forEach { addon ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .padding(vertical = 4.dp)
+                        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Column(modifier = Modifier.widthIn(min = 240.dp, max = 380.dp)) {
+                        Text(addon.name, style = StreamFlowTheme.typography.titleMedium)
+                        Text(addon.url, style = StreamFlowTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
+                    }
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                runCatching { ApiClient.api.toggleAddon(addon.id, ToggleAddonRequest(!addon.enabled)) }
+                                    .onSuccess { reloadAddons() }
+                            }
+                        },
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (addon.enabled) Color(0xFF22C55E).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f),
+                            focusedContainerColor = colors.accent
+                        )
+                    ) {
+                        Text(
+                            if (addon.enabled) "ON" else "OFF",
+                            style = StreamFlowTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                runCatching { ApiClient.api.removeAddon(addon.id) }
+                                    .onSuccess { reloadAddons() }
+                            }
+                        },
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = Color.Red.copy(alpha = 0.2f),
+                            focusedContainerColor = Color.Red.copy(alpha = 0.45f)
+                        )
+                    ) {
+                        Text(
+                            "Remove",
+                            style = StreamFlowTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(Modifier.height(40.dp))
 

@@ -172,7 +172,7 @@ private val AD_BLOCK_DOMAINS = listOf(
     "connect.facebook.net",
     "vsbet", "1xbet", "fun88", "w88", "m88", "fb88", "bk8", "dafabet",
     "histats.com", "onclickads.net", "popads.net", "popcash.net", "adsterra.com",
-    "mc.yandex.ru", "creative", "banner", "popup", "adserver", "syndication", "opstream10"
+    "mc.yandex.ru", "creative", "banner", "popup", "adserver", "syndication"
 )
 
 private const val AD_BLOCK_JS = """

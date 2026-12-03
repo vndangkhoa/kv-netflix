@@ -97,4 +97,17 @@ interface StreamFlowApi {
 
     @POST("api/sync/bulk")
     suspend fun bulkSync(@Body data: Map<String, List<Movie>>): Map<String, List<Movie>>
+
+    // --- External Scraper Addons ---
+    @GET("api/addons")
+    suspend fun listAddons(): AddonsListResponse
+
+    @POST("api/addons")
+    suspend fun addAddon(@Body body: AddAddonRequest): ScraperAddonDto
+
+    @PATCH("api/addons/{id}")
+    suspend fun toggleAddon(@Path("id") id: Int, @Body body: ToggleAddonRequest): ScraperAddonDto
+
+    @DELETE("api/addons/{id}")
+    suspend fun removeAddon(@Path("id") id: Int)
 }

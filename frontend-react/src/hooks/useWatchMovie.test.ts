@@ -3,10 +3,10 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { convertSrtToVtt, normalizeVtt, elevateVttPosition, useWatchMovie } from './useWatchMovie';
 
 describe('normalizeVtt', () => {
-    it('normalizes VSMOV malformed .vtt payloads with WEBVTT header and SRT comma timestamps', () => {
-        const vsmovMalformed = `WEBVTT\n\n1\n00:01:30,780 --> 00:01:34,371\n=Thượng Công Chúa=\n\n2\n00:01:35,100 --> 00:01:38,920\nXin bệ hạ bớt giận.`;
+    it('normalizes malformed .vtt payloads with WEBVTT header and SRT comma timestamps', () => {
+        const malformedVttPayload = `WEBVTT\n\n1\n00:01:30,780 --> 00:01:34,371\n=Thượng Công Chúa=\n\n2\n00:01:35,100 --> 00:01:38,920\nXin bệ hạ bớt giận.`;
 
-        const vtt = normalizeVtt(vsmovMalformed);
+        const vtt = normalizeVtt(malformedVttPayload);
 
         expect(vtt.startsWith('WEBVTT\n\n')).toBe(true);
         expect(vtt).toContain('00:01:30.780 --> 00:01:34.371 line:82%');
@@ -167,11 +167,11 @@ describe('useWatchMovie subtitle track loading', () => {
                             number: 1,
                             title: 'Tập 1',
                             url: 'https://cdn.example.com/ep1.m3u8',
-                            serverName: 'VSMOV',
+                            serverName: 'SampleSource',
                             subtitles: [
-                                { label: 'Vietnamese', lang: 'vi', url: 'https://sub.vsmov.example/vie_1.vtt' },
-                                { label: 'Vietnamese (Backup)', lang: 'vi', url: 'https://sub.vsmov.example/vie_2.vtt' },
-                                { label: 'English', lang: 'en', url: 'https://sub.vsmov.example/eng_1.vtt' },
+                                { label: 'Vietnamese', lang: 'vi', url: 'https://sub.example.org/vie_1.vtt' },
+                                { label: 'Vietnamese (Backup)', lang: 'vi', url: 'https://sub.example.org/vie_2.vtt' },
+                                { label: 'English', lang: 'en', url: 'https://sub.example.org/eng_1.vtt' },
                             ],
                         },
                     ],
@@ -180,7 +180,7 @@ describe('useWatchMovie subtitle track loading', () => {
             if (url.startsWith('/api/stream?url=')) {
                 return new Response('#EXTM3U\n#EXT-X-VERSION:3\n', { status: 200 });
             }
-            if (url.startsWith('https://sub.vsmov.example/')) {
+            if (url.startsWith('https://sub.example.org/')) {
                 throw new TypeError('CORS blocked');
             }
             if (url.startsWith('/api/stream/vtt?url=')) {
@@ -191,7 +191,7 @@ describe('useWatchMovie subtitle track loading', () => {
         vi.stubGlobal('fetch', fetchMock);
 
         const { result, unmount } = renderHook(() => {
-            const hook = useWatchMovie('thuong-cong-chua', '1', 'VSMOV');
+            const hook = useWatchMovie('thuong-cong-chua', '1', 'SampleSource');
             hook.videoRef.current = videoEl;
             return hook;
         });

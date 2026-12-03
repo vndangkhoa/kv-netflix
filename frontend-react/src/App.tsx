@@ -14,6 +14,7 @@ const MovieDetailPage = lazy(() => import('./pages/MovieDetailPage'));
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const ActorPage = lazy(() => import('./pages/ActorPage'));
 const SchedulePage = lazy(() => import('./pages/SchedulePage'));
+const ExtensionsPage = lazy(() => import('./pages/ExtensionsPage'));
 
 function LoadingSpinner() {
   return (
@@ -54,6 +55,7 @@ function App() {
               <Route path="/dien-vien/:name" element={<ActorPage />} />
               <Route path="/dien-vien" element={<ActorPage />} />
               <Route path="/lich-chieu" element={<SchedulePage />} />
+              <Route path="/extensions" element={<ExtensionsPage />} />
               <Route path="/device-login" element={<DeviceLoginPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

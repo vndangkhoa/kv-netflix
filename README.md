@@ -36,7 +36,7 @@ Setting up self-hosted media usually means hoarding hundreds of gigabytes of dis
 
 **KV-Netflix** gives you an instant, cloud-grade streaming catalog on your home server without using a single byte of disk storage for media files:
 
-- 🌐 **Zero-Storage On-Demand Streaming**: Scrapes and indexes content across multiple CDN sources (Ophim, PhimMoiChill, NguonPhim) and streams HLS chunks via a lightweight Go reverse proxy.
+- 🌐 **Zero-Storage Decoupled Architecture**: Ships with zero built-in media scrapers—connect the companion **KV Scraper** microservice (or any compatible JSON addon URL via `/extensions`) with multi-source deduplication and a lightweight Go HLS reverse proxy.
 - 📺 **Native Android TV App**: Enjoy true couch navigation with D-pad focus control, 10-second skip, auto-countdown next episode, and audio switcher built with Jetpack Compose.
 - 🔢 **Seamless 6-Digit Device Pairing**: Pair your living room smart TV, iPad, or mobile phone by simply typing a 6-digit code—no tedious TV keyboard password typing.
 - ⏱️ **Instant Cross-Device Resume**: Watch history and timestamp progress (within a 20-second intelligent buffer) sync seamlessly across your phone, desktop browser, and smart TV.

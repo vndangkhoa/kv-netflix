@@ -262,12 +262,7 @@ export const useWatchMovie = (
                     if (preferredEp?.url) {
                         const rawUrl = preferredEp.url;
                         const isDirectM3U8 = rawUrl.includes('.m3u8') || rawUrl.includes('index.m3u8');
-                        const isEmbed = rawUrl.includes('vidlink.pro') ||
-                            rawUrl.includes('vidsrc') ||
-                            rawUrl.includes('autoembed') ||
-                            rawUrl.includes('embed.php') ||
-                            rawUrl.includes('/embed/') ||
-                            rawUrl.includes('streamc.xyz/embed');
+                        const isEmbed = rawUrl.includes('embed.php') || rawUrl.includes('/embed/');
 
                         if (isDirectM3U8) {
                             const probeRes = await probeDirectServer(selectedServer, rawUrl);
@@ -394,12 +389,7 @@ export const useWatchMovie = (
 
                     const rawUrl = ep.url;
                     const isDirectM3U8 = rawUrl.includes('.m3u8') || rawUrl.includes('index.m3u8');
-                    const isEmbed = rawUrl.includes('vidlink.pro') ||
-                        rawUrl.includes('vidsrc') ||
-                        rawUrl.includes('autoembed') ||
-                        rawUrl.includes('embed.php') ||
-                        rawUrl.includes('/embed/') ||
-                        rawUrl.includes('streamc.xyz/embed');
+                    const isEmbed = rawUrl.includes('embed.php') || rawUrl.includes('/embed/');
 
                     if (isDirectM3U8) {
                         const proxyUrl = `/api/stream?url=${encodeURIComponent(rawUrl)}`;
@@ -577,7 +567,7 @@ export const useWatchMovie = (
             if (!currentEp || abandoned) return;
             let subTracks = currentEp.subtitles;
             const embedUrl = currentEp.embedUrl || currentEp.embed_url;
-            if ((!subTracks || subTracks.length === 0) && embedUrl && (embedUrl.includes('vsmov') || embedUrl.includes('streamvsmov'))) {
+            if ((!subTracks || subTracks.length === 0) && embedUrl) {
                 try {
                     const res = await fetch(`/api/stream/subtitles?embedUrl=${encodeURIComponent(embedUrl)}`);
                     if (res.ok) {

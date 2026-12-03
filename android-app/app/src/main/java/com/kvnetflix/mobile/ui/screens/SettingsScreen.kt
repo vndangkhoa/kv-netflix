@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -21,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kvnetflix.mobile.BuildConfig
 import com.kvnetflix.mobile.data.api.ApiClient
+import com.kvnetflix.mobile.data.model.AddAddonRequest
+import com.kvnetflix.mobile.data.model.ScraperAddonDto
+import com.kvnetflix.mobile.data.model.ToggleAddonRequest
 import com.kvnetflix.mobile.data.repository.UserDataRepository
 import com.kvnetflix.mobile.ui.components.CenteredContent
 import com.kvnetflix.mobile.ui.components.MaxReadableWidthDp
@@ -42,12 +46,27 @@ fun SettingsScreen(
 ) {
     val colors = KvTheme.colors
     val scope = rememberCoroutineScope()
-    var serverUrl by remember { mutableStateOf("https://nf.khoavo.myds.me") }
+    var serverUrl by remember { mutableStateOf("http://your-nas-ip:8000") }
+    var addons by remember { mutableStateOf<List<ScraperAddonDto>>(emptyList()) }
+    var newAddonUrl by remember { mutableStateOf("") }
+    var addonStatus by remember { mutableStateOf<String?>(null) }
+    var addonLoading by remember { mutableStateOf(false) }
     val updateState by (updateViewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(UpdateUiState.Idle) })
     var showClearedToast by remember { mutableStateOf(false) }
 
+    fun reloadAddons() {
+        scope.launch {
+            runCatching { ApiClient.api.listAddons().addons }
+                .onSuccess { addons = it }
+        }
+    }
+
     LaunchedEffect(Unit) {
-        userRepo?.serverUrl?.collect { serverUrl = it }
+        reloadAddons()
+        userRepo?.serverUrl?.collect {
+            serverUrl = it
+            reloadAddons()
+        }
     }
 
     Box(
@@ -301,6 +320,115 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Save Server URL", color = colors.onAccent, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Provider Sources (Scraper URLs) Card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = colors.bgSecondary)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                "Provider Sources (Scraper URLs)",
+                                color = colors.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Connect external kv-scraper service URLs. Movies & servers merge automatically.",
+                                color = colors.textMuted,
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = newAddonUrl,
+                                onValueChange = { newAddonUrl = it },
+                                label = { Text("Scraper URL (e.g. https://scraper.example.com)") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                enabled = !addonLoading && newAddonUrl.trim().isNotEmpty(),
+                                onClick = {
+                                    scope.launch {
+                                        addonLoading = true
+                                        addonStatus = null
+                                        runCatching { ApiClient.api.addAddon(AddAddonRequest(newAddonUrl.trim())) }
+                                            .onSuccess { added ->
+                                                newAddonUrl = ""
+                                                addonStatus = "Connected: ${added.name}"
+                                                reloadAddons()
+                                            }
+                                            .onFailure { err ->
+                                                addonStatus = "Error: ${err.message ?: "Failed"}"
+                                            }
+                                        addonLoading = false
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    if (addonLoading) "Connecting..." else "Add Scraper URL",
+                                    color = colors.onAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            addonStatus?.let { msg ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    msg,
+                                    color = if (msg.startsWith("Error")) Color(0xFFE53935) else Color(0xFF4CAF50),
+                                    fontSize = 13.sp
+                                )
+                            }
+
+                            if (addons.isEmpty()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text("No external scraper sources connected yet.", color = colors.textMuted, fontSize = 13.sp)
+                            } else {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                addons.forEach { addon ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(addon.name, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(addon.url, color = colors.textMuted, fontSize = 12.sp)
+                                        }
+                                        Switch(
+                                            checked = addon.enabled,
+                                            onCheckedChange = { checked ->
+                                                scope.launch {
+                                                    runCatching {
+                                                        ApiClient.api.toggleAddon(addon.id, ToggleAddonRequest(checked))
+                                                    }.onSuccess { reloadAddons() }
+                                                }
+                                            }
+                                        )
+                                        IconButton(onClick = {
+                                            scope.launch {
+                                                runCatching { ApiClient.api.removeAddon(addon.id) }
+                                                    .onSuccess { reloadAddons() }
+                                            }
+                                        }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove source", tint = Color(0xFFE53935))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

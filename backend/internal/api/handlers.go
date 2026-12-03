@@ -14,22 +14,18 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
+	"streamflow-backend/internal/addon"
 	"streamflow-backend/internal/database"
 	"streamflow-backend/internal/models"
 	"streamflow-backend/internal/scraper"
 	"streamflow-backend/internal/service"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
-	"golang.org/x/text/unicode/norm"
 )
 
 const (
 	defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-	defaultReferer   = "https://phimmoichill.my/"
 )
 
 var (
@@ -46,6 +42,7 @@ var (
 type Handler struct {
 	Repo          *database.VideoRepository
 	Providers     []scraper.MovieProvider
+	AddonManager  *addon.Manager
 	TMDB          *service.TMDBService
 	Extractor     *service.VideoExtractor
 	Image         *service.ImageService
@@ -166,13 +163,29 @@ func (h *Handler) SearchVideos(w http.ResponseWriter, r *http.Request) {
 
 type movieFetcher func(p scraper.MovieProvider) ([]models.RophimMovie, error)
 
+func (h *Handler) activeProviders() []scraper.MovieProvider {
+	var list []scraper.MovieProvider
+	if h.AddonManager != nil {
+		list = append(list, h.AddonManager.ActiveProviders()...)
+	}
+	if len(h.Providers) > 0 {
+		list = append(list, h.Providers...)
+	}
+	return list
+}
+
 func (h *Handler) fetchAndMergeMovies(fetch movieFetcher) []models.RophimMovie {
+	providers := h.activeProviders()
+	if len(providers) == 0 {
+		return []models.RophimMovie{}
+	}
+
 	var providerResults [][]models.RophimMovie
 	maxLen := 0
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
-	for _, provider := range h.Providers {
+	for _, provider := range providers {
 		wg.Add(1)
 		go func(p scraper.MovieProvider) {
 			defer wg.Done()
@@ -209,72 +222,6 @@ func (h *Handler) fetchAndMergeMovies(fetch movieFetcher) []models.RophimMovie {
 	})
 
 	return filtered
-}
-
-func (h *Handler) mergeMovies(providerResults [][]models.RophimMovie, maxLen int) []models.RophimMovie {
-	var allMovies []models.RophimMovie
-	seenID := make(map[string]int)
-	seenSlug := make(map[string]int)
-	seenTitle := make(map[string]int)
-
-	for i := 0; i < maxLen; i++ {
-		for _, movies := range providerResults {
-			if i < len(movies) {
-				movie := movies[i]
-
-				// Check 1: Exact ID match
-				if idx, found := seenID[movie.ID]; found {
-					h.mergeMovieMetadata(&allMovies[idx], &movie)
-					continue
-				}
-
-				// Check 2: Slug match
-				slugKey := normalizeKey(movie.Slug)
-				if slugKey != "" {
-					if idx, found := seenSlug[slugKey]; found {
-						h.mergeMovieMetadata(&allMovies[idx], &movie)
-						continue
-					}
-				}
-
-				// Check 3: Normalized title match (check both Title and OriginalTitle)
-				titleKey := normalizeKey(movie.Title)
-				origTitleKey := normalizeKey(movie.OriginalTitle)
-
-				matchedIdx := -1
-				if titleKey != "" {
-					if idx, found := seenTitle[titleKey]; found {
-						matchedIdx = idx
-					}
-				}
-				if matchedIdx == -1 && origTitleKey != "" {
-					if idx, found := seenTitle[origTitleKey]; found {
-						matchedIdx = idx
-					}
-				}
-
-				if matchedIdx != -1 {
-					h.mergeMovieMetadata(&allMovies[matchedIdx], &movie)
-					continue
-				}
-
-				allMovies = append(allMovies, movie)
-				currIdx := len(allMovies) - 1
-				seenID[movie.ID] = currIdx
-				if slugKey != "" {
-					seenSlug[slugKey] = currIdx
-				}
-				if titleKey != "" {
-					seenTitle[titleKey] = currIdx
-				}
-				if origTitleKey != "" {
-					seenTitle[origTitleKey] = currIdx
-				}
-			}
-		}
-	}
-
-	return allMovies
 }
 
 func (h *Handler) ExtractVideo(w http.ResponseWriter, r *http.Request) {
@@ -354,125 +301,132 @@ func (h *Handler) GetMovieDetail(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(movie)
 }
 
-// fetchMovieDetail resolves a slug against all providers and returns the
-// merged movie. It is shared by the JSON API and the Open Graph crawler page.
+// fetchMovieDetail resolves a slug against all active providers (expanding multi-source
+// addons) and returns the deduplicated movie with all servers merged cleanly.
 func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 	if slug == "" {
 		return nil, fmt.Errorf("slug required")
 	}
 
-	var primaryMovie *models.RophimMovie
-	var primaryProviderIdx int = -1
-	var success bool
+	providers := h.activeProviders()
+	if len(providers) == 0 {
+		return nil, fmt.Errorf("no media providers configured")
+	}
 
 	// Fetch detail from all providers in parallel for exact slug.
-	type detailResult struct {
-		idx   int
-		movie *models.RophimMovie
-	}
-	detailResults := make([]detailResult, len(h.Providers))
+	detailResults := make([][]models.RophimMovie, len(providers))
 	var detailWg sync.WaitGroup
-	for i, provider := range h.Providers {
+	for i, provider := range providers {
 		detailWg.Add(1)
 		go func(idx int, p scraper.MovieProvider) {
 			defer detailWg.Done()
-			movie, err := p.GetMovieDetail(slug)
-			if err == nil && movie != nil {
-				providerName := movie.Provider
-				if providerName == "" {
-					providerName = "Server"
+			var list []models.RophimMovie
+			if mp, ok := p.(addon.MultiDetailProvider); ok {
+				details, err := mp.GetMovieDetails(slug)
+				if err == nil && len(details) > 0 {
+					list = details
 				}
-				for j := range movie.Episodes {
-					if !strings.HasPrefix(movie.Episodes[j].ServerName, providerName) {
-						movie.Episodes[j].ServerName = fmt.Sprintf("%s - %s", providerName, movie.Episodes[j].ServerName)
-					}
-				}
-				detailResults[idx] = detailResult{idx: idx, movie: movie}
+			} else if movie, err := p.GetMovieDetail(slug); err == nil && movie != nil {
+				list = []models.RophimMovie{*movie}
+			}
+			for k := range list {
+				prefixEpisodeServers(&list[k])
+			}
+			if len(list) > 0 {
+				detailResults[idx] = list
 			}
 		}(i, provider)
 	}
 	detailWg.Wait()
 
-	for _, res := range detailResults {
-		if res.movie == nil {
+	var primaryMovie *models.RophimMovie
+	matchedProviders := make([]bool, len(providers))
+	for idx, list := range detailResults {
+		if len(list) == 0 {
 			continue
 		}
-		if primaryMovie == nil {
-			primaryMovie = res.movie
-			primaryProviderIdx = res.idx
-			success = true
-		} else {
-			h.mergeMovieMetadata(primaryMovie, res.movie)
-		}
-	}
-
-	if !success || primaryMovie == nil {
-		// Fallback: Try searching provider with slug terms (e.g. "ham-silo-phan-3" -> "ham silo phan 3" or "silo phan 3")
-		searchQuery := strings.ReplaceAll(slug, "-", " ")
-		for i, provider := range h.Providers {
-			results, err := provider.Search(searchQuery, 1)
-			if err == nil && len(results) > 0 {
-				movie, err := provider.GetMovieDetail(results[0].Slug)
-				if err == nil && movie != nil {
-					primaryMovie = movie
-					primaryProviderIdx = i
-					success = true
-					break
-				}
+		matchedProviders[idx] = true
+		for k := range list {
+			item := list[k]
+			if primaryMovie == nil {
+				primaryMovie = &item
+			} else {
+				h.mergeMovieMetadata(primaryMovie, &item)
 			}
 		}
 	}
 
-	if !success || primaryMovie == nil {
+	if primaryMovie == nil {
+		// Fallback: search active providers by slug keywords when exact slug fails.
+		searchQuery := strings.ReplaceAll(slug, "-", " ")
+		for idx, provider := range providers {
+			results, err := provider.Search(searchQuery, 1)
+			if err != nil || len(results) == 0 {
+				continue
+			}
+			var list []models.RophimMovie
+			if mp, ok := provider.(addon.MultiDetailProvider); ok {
+				if details, err := mp.GetMovieDetails(results[0].Slug); err == nil && len(details) > 0 {
+					list = details
+				}
+			} else if movie, err := provider.GetMovieDetail(results[0].Slug); err == nil && movie != nil {
+				list = []models.RophimMovie{*movie}
+			}
+			if len(list) > 0 {
+				matchedProviders[idx] = true
+				for k := range list {
+					prefixEpisodeServers(&list[k])
+					item := list[k]
+					if primaryMovie == nil {
+						primaryMovie = &item
+					} else {
+						h.mergeMovieMetadata(primaryMovie, &item)
+					}
+				}
+				break
+			}
+		}
+	}
+
+	if primaryMovie == nil {
 		return nil, fmt.Errorf("movie not found")
 	}
 
-	// Merge episodes/metadata from other providers in parallel.
-	// Snapshot the identity fields up front: mergeMovieMetadata never
-	// mutates Title/OriginalTitle, so goroutines can safely compare against
-	// these local copies while other providers merge in parallel.
+	// Query remaining providers that did not match the exact slug using OriginalTitle/Title.
 	mergeSearchQuery := primaryMovie.OriginalTitle
 	if mergeSearchQuery == "" {
 		mergeSearchQuery = primaryMovie.Title
 	}
-	mergeTitleKey := normalizeKey(primaryMovie.Title)
-	mergeOrigKey := ""
-	if primaryMovie.OriginalTitle != "" {
-		mergeOrigKey = normalizeKey(primaryMovie.OriginalTitle)
-	}
+	snapshot := *primaryMovie
 
 	var mergeWg sync.WaitGroup
 	var mergeMu sync.Mutex
-	for i, provider := range h.Providers {
-		if i == primaryProviderIdx {
+	for i, provider := range providers {
+		if matchedProviders[i] {
 			continue
 		}
-
 		mergeWg.Add(1)
 		go func(p scraper.MovieProvider) {
 			defer mergeWg.Done()
-
 			results, err := p.Search(mergeSearchQuery, 1)
 			if err != nil {
 				return
 			}
 			for _, res := range results {
-				titleMatch := normalizeKey(res.Title) == mergeTitleKey
-				origMatch := mergeOrigKey != "" && normalizeKey(res.OriginalTitle) == mergeOrigKey
-				if titleMatch || origMatch {
-					details, err := p.GetMovieDetail(res.Slug)
-					if err == nil && details != nil {
-						providerName := details.Provider
-						if providerName == "" {
-							providerName = "Server"
+				cand := res
+				if moviesMatch(&snapshot, &cand) {
+					var list []models.RophimMovie
+					if mp, ok := p.(addon.MultiDetailProvider); ok {
+						if details, err := mp.GetMovieDetails(cand.Slug); err == nil {
+							list = details
 						}
-						for j := range details.Episodes {
-							if !strings.HasPrefix(details.Episodes[j].ServerName, providerName) {
-								details.Episodes[j].ServerName = fmt.Sprintf("%s - %s", providerName, details.Episodes[j].ServerName)
-							}
-						}
+					} else if details, err := p.GetMovieDetail(cand.Slug); err == nil && details != nil {
+						list = []models.RophimMovie{*details}
+					}
+					for k := range list {
+						prefixEpisodeServers(&list[k])
 						mergeMu.Lock()
-						h.mergeMovieMetadata(primaryMovie, details)
+						h.mergeMovieMetadata(primaryMovie, &list[k])
 						mergeMu.Unlock()
 					}
 					break
@@ -487,51 +441,18 @@ func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 		if epI.Number != epJ.Number {
 			return epI.Number < epJ.Number
 		}
-
-		// Deprioritize known offline/broken CDN domains
-		isBrokenI := strings.Contains(epI.URL, "opstream90") || strings.Contains(epI.URL, "opstream10")
-		isBrokenJ := strings.Contains(epJ.URL, "opstream90") || strings.Contains(epJ.URL, "opstream10")
-		if !isBrokenI && isBrokenJ {
-			return true
+		isDirectI := strings.Contains(strings.ToLower(epI.URL), ".m3u8")
+		isDirectJ := strings.Contains(strings.ToLower(epJ.URL), ".m3u8")
+		if isDirectI != isDirectJ {
+			return isDirectI
 		}
-		if isBrokenI && !isBrokenJ {
-			return false
-		}
-
-		// Prioritize fast direct HLS servers (VSMOV first, then KKPhim, Ophim)
-		isVsmovI := strings.Contains(epI.ServerName, "VSMOV")
-		isVsmovJ := strings.Contains(epJ.ServerName, "VSMOV")
-		if isVsmovI && !isVsmovJ {
-			return true
-		}
-		if !isVsmovI && isVsmovJ {
-			return false
-		}
-
-		isKkphimI := strings.Contains(epI.ServerName, "KKPhim")
-		isKkphimJ := strings.Contains(epJ.ServerName, "KKPhim")
-		if isKkphimI && !isKkphimJ {
-			return true
-		}
-		if !isKkphimI && isKkphimJ {
-			return false
-		}
-
-		isDirectI := strings.Contains(epI.ServerName, "Ophim") || strings.Contains(epI.URL, ".m3u8")
-		isDirectJ := strings.Contains(epJ.ServerName, "Ophim") || strings.Contains(epJ.URL, ".m3u8")
-		if isDirectI && !isDirectJ {
-			return true
-		}
-		if !isDirectI && isDirectJ {
-			return false
-		}
-		return false
+		return epI.ServerName < epJ.ServerName
 	})
 
 	// Strictly enforce direct streamable media (.m3u8, .mp4, .mpd) for all episodes.
 	// Android TV (ExoPlayer) and Android mobile apps will crash if handed HTML iframe pages.
 	if len(primaryMovie.Episodes) > 0 {
-		directOnlyEps := make([]models.Episode, 0)
+		directOnlyEps := make([]models.Episode, 0, len(primaryMovie.Episodes))
 		seenEpNums := make(map[string]bool)
 		for _, ep := range primaryMovie.Episodes {
 			cleanURL := strings.TrimSpace(ep.URL)
@@ -541,16 +462,7 @@ func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 
 			lowerURL := strings.ToLower(cleanURL)
 			isDirect := strings.Contains(lowerURL, ".m3u8") || strings.Contains(lowerURL, ".mp4") || strings.Contains(lowerURL, ".mpd")
-
 			if !isDirect {
-				if derived := scraper.DeriveVSMOVM3U8(cleanURL, ""); derived != "" {
-					ep.URL = derived
-					isDirect = true
-				}
-			}
-
-			if !isDirect {
-				// Reject non-streamable iframe/web URLs
 				continue
 			}
 
@@ -570,36 +482,65 @@ func (h *Handler) fetchMovieDetail(slug string) (*models.RophimMovie, error) {
 	return primaryMovie, nil
 }
 
+func prefixEpisodeServers(m *models.RophimMovie) {
+	if m == nil {
+		return
+	}
+	providerName := m.Provider
+	if providerName == "" {
+		providerName = "Server"
+	}
+	for j := range m.Episodes {
+		if m.Episodes[j].ServerName == "" {
+			m.Episodes[j].ServerName = providerName
+		} else if !strings.HasPrefix(m.Episodes[j].ServerName, providerName) {
+			m.Episodes[j].ServerName = fmt.Sprintf("%s - %s", providerName, m.Episodes[j].ServerName)
+		}
+	}
+}
+
 func (h *Handler) GetGenres(w http.ResponseWriter, r *http.Request) {
-	for _, p := range h.Providers {
+	seen := make(map[string]bool)
+	genres := make([]models.Category, 0)
+	for _, p := range h.activeProviders() {
 		if gp, ok := p.(interface {
 			GetGenres() ([]models.Category, error)
 		}); ok {
-			genres, err := gp.GetGenres()
+			list, err := gp.GetGenres()
 			if err == nil {
-				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(genres)
-				return
+				for _, g := range list {
+					if g.Slug != "" && !seen[g.Slug] {
+						seen[g.Slug] = true
+						genres = append(genres, g)
+					}
+				}
 			}
 		}
 	}
-	http.Error(w, "not found", http.StatusNotFound)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(genres)
 }
 
 func (h *Handler) GetCountries(w http.ResponseWriter, r *http.Request) {
-	for _, p := range h.Providers {
+	seen := make(map[string]bool)
+	countries := make([]models.Category, 0)
+	for _, p := range h.activeProviders() {
 		if cp, ok := p.(interface {
 			GetCountries() ([]models.Category, error)
 		}); ok {
-			countries, err := cp.GetCountries()
+			list, err := cp.GetCountries()
 			if err == nil {
-				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(countries)
-				return
+				for _, c := range list {
+					if c.Slug != "" && !seen[c.Slug] {
+						seen[c.Slug] = true
+						countries = append(countries, c)
+					}
+				}
 			}
 		}
 	}
-	http.Error(w, "not found", http.StatusNotFound)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(countries)
 }
 
 func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
@@ -626,35 +567,11 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Use browser-grade headers for embed hosts (streamc.xyz) and their CDNs
-	// (indoss*.amass15.top disguise TS segments as .png) to bypass bot
-	// protection on manifests and segments.
-	isStreamcCDN := strings.Contains(videoURL, "amass15.top")
-	isEmbedHost := strings.Contains(videoURL, "streamc.xyz") || isStreamcCDN
-	if isEmbedHost {
-		embedOrigin := fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host)
-		if isStreamcCDN {
-			embedOrigin = "https://streamc.xyz/"
-		}
-		req.Header.Set("User-Agent", defaultUserAgent)
-		req.Header.Set("Accept", "*/*")
-		req.Header.Set("Accept-Language", "en-US,en;q=0.9,vi;q=0.8")
-		req.Header.Set("sec-ch-ua", `"Chromium";v="148", "Google Chrome";v="148", ";Not A Brand";v="99"`)
-		req.Header.Set("sec-ch-ua-mobile", "?0")
-		req.Header.Set("sec-ch-ua-platform", `"Windows"`)
-		req.Header.Set("Sec-Fetch-Dest", "empty")
-		req.Header.Set("Sec-Fetch-Mode", "cors")
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		req.Header.Set("Priority", "u=1, i")
-		req.Header.Set("Origin", embedOrigin)
-		req.Header.Set("Referer", embedOrigin)
-		// Reuse the Cloudflare-cleared session recorded during extraction.
-		if cookie := service.StreamCookies(parsedURL.Host); cookie != "" {
-			req.Header.Set("Cookie", cookie)
-		}
-	} else {
-		req.Header.Set("Referer", defaultReferer)
-		req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("Origin", fmt.Sprintf("%s://%s", parsedURL.Scheme, parsedURL.Host))
+	req.Header.Set("Referer", fmt.Sprintf("%s://%s/", parsedURL.Scheme, parsedURL.Host))
+	if cookie := service.StreamCookies(parsedURL.Host); cookie != "" {
+		req.Header.Set("Cookie", cookie)
 	}
 	// Manifests are always fetched complete: a ranged 206 on an HLS playlist
 	// (without proper Content-Range semantics) can be mis-cached by browsers
@@ -790,23 +707,8 @@ func (h *Handler) GetStreamSubtitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	subs, err := scraper.ExtractVSMOVSubtitles(h.StreamClient, embedURL)
-	if err != nil {
-		http.Error(w, "failed to extract subtitles: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-
-	if subs == nil {
-		subs = []models.SubtitleTrack{}
-	}
-
-	rawSubs := make([]models.SubtitleTrack, len(subs))
-	copy(rawSubs, subs)
-	subtitleCache.Store(embedURL, rawSubs)
-
-	rewritten := rewriteSubtitleTracks(origin, rawSubs)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(rewritten)
+	_ = json.NewEncoder(w).Encode([]models.SubtitleTrack{})
 }
 
 func (h *Handler) handleHLSManifest(w http.ResponseWriter, statusCode int, body []byte, baseURL string) {
@@ -870,72 +772,6 @@ func (h *Handler) handleHLSManifest(w http.ResponseWriter, statusCode int, body 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(statusCode)
 	_, _ = w.Write([]byte(newContent))
-}
-
-func (h *Handler) mergeMovieMetadata(existing, new *models.RophimMovie) {
-	// Safely preserve or upgrade Thumbnail:
-	if existing.Thumbnail == "" && new.Thumbnail != "" {
-		existing.Thumbnail = new.Thumbnail
-	} else if strings.Contains(existing.Thumbnail, "ophim") && !strings.Contains(new.Thumbnail, "ophim") && new.Thumbnail != "" {
-		existing.Thumbnail = new.Thumbnail
-	}
-
-	// Same for Backdrop:
-	if existing.Backdrop == "" && new.Backdrop != "" {
-		existing.Backdrop = new.Backdrop
-	} else if strings.Contains(existing.Backdrop, "ophim") && !strings.Contains(new.Backdrop, "ophim") && new.Backdrop != "" {
-		existing.Backdrop = new.Backdrop
-	}
-
-	isNewDetailed := strings.Contains(new.Quality, "Tập") || strings.Contains(new.Quality, "Hoàn tất")
-	isExistingDetailed := strings.Contains(existing.Quality, "Tập") || strings.Contains(existing.Quality, "Hoàn tất")
-
-	if isNewDetailed && !isExistingDetailed {
-		existing.Quality = new.Quality
-	}
-
-	epMap := make(map[string]int)
-	for i, ep := range existing.Episodes {
-		key := fmt.Sprintf("%d-%s", ep.Number, ep.ServerName)
-		epMap[key] = i
-	}
-
-	for i := range new.Episodes {
-		newEp := &new.Episodes[i]
-		key := fmt.Sprintf("%d-%s", newEp.Number, newEp.ServerName)
-		if idx, exists := epMap[key]; exists {
-			if existing.Episodes[idx].URL == "" && newEp.URL != "" {
-				existing.Episodes[idx].URL = newEp.URL
-				existing.Episodes[idx].Title = newEp.Title
-				existing.Episodes[idx].ServerName = newEp.ServerName
-			}
-		} else {
-			epMap[key] = len(existing.Episodes)
-			existing.Episodes = append(existing.Episodes, *newEp)
-		}
-	}
-}
-
-var tagCleanerRegex = regexp.MustCompile(`(?i)\b(thuyet\s*minh|vietsub|long\s*tieng|full|hd|cam|raw|20\d\d|19\d\d)\b|[\(\[\{].*?[\)\]\}]`)
-
-func normalizeKey(s string) string {
-	if s == "" {
-		return ""
-	}
-	s = strings.ToLower(s)
-	// Strip Vietnamese diacritics: Vũ Trụ Của Đôi Ta → vu tru cua doi ta
-	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-	result, _, err := transform.String(t, s)
-	if err == nil {
-		s = result
-	}
-	// Replace đ/Đ which NFD doesn't decompose
-	s = strings.ReplaceAll(s, "đ", "d")
-	// Clean common tags (e.g. (Thuyết Minh), (Vietsub), 2024, etc.)
-	s = tagCleanerRegex.ReplaceAllString(s, "")
-	// Keep only alphanumeric
-	reg := regexp.MustCompile("[^a-z0-9]+")
-	return reg.ReplaceAllString(s, "")
 }
 
 func validateURL(rawURL string) error {

@@ -2232,7 +2232,10 @@
             }
 
             if (availableServers.length === 0) {
-                availableServers.push({ name: "VIP #1 (VSMOV)", url: "https://v8.streamvsmov.com/stream/6a80d47f-3984-4ccc-954e-6b7dcb5c2b9f/master.m3u8" });
+                renderServerChips();
+                renderRecommendations();
+                showToast("No stream servers available. Add a scraper source in Sources (/extensions).");
+                return;
             }
 
             renderServerChips();
@@ -2243,8 +2246,9 @@
             showToast(`Đang phát: ${title}`);
         } catch (e) {
             console.error("Watch load error:", e);
-            availableServers = [{ name: "VIP #1", url: "https://v8.streamvsmov.com/stream/6a80d47f-3984-4ccc-954e-6b7dcb5c2b9f/master.m3u8" }];
-            loadStream(availableServers[0].url);
+            availableServers = [];
+            renderServerChips();
+            showToast("Failed to load stream servers.");
         }
     }
 

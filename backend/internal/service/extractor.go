@@ -70,13 +70,9 @@ func (e *VideoExtractor) Extract(url string, quality string) (*VideoInfo, error)
 
 	// 3) yt-dlp as the heavy-duty fallback (handles protected players,
 	//    DRM-less obfuscation, known extractors the crawler cannot reach).
-	//    Skipped for streamc.xyz embeds: their stream is decrypted in-page by
-	//    their own player JS, so the only usable result is the embed itself.
 	log.Printf("[extractor] embed crawler failed, trying yt-dlp for: %s", url)
-	if !strings.Contains(lower, "streamc.xyz") {
-		if info, err := e.extractWithYtDlp(ctx, url, quality); err == nil && info.StreamURL != "" && info.Ext != "embed" {
-			return info, nil
-		}
+	if info, err := e.extractWithYtDlp(ctx, url, quality); err == nil && info.StreamURL != "" && info.Ext != "embed" {
+		return info, nil
 	}
 
 	// 4) Last resort: hand the embed back to the client (web iframe only).

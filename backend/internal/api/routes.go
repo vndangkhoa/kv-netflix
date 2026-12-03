@@ -17,6 +17,13 @@ func RegisterRoutes(r chi.Router, h *Handler) {
 	r.Get("/actors", h.GetActors)
 	r.Get("/actors/{slug}", h.GetActorDetail)
 
+	// External scraper addons
+	r.Get("/addons", h.ListAddons)
+	r.Post("/addons", h.AddAddon)
+	r.Patch("/addons/{id}", h.ToggleAddon)
+	r.Post("/addons/{id}/refresh", h.RefreshAddon)
+	r.Delete("/addons/{id}", h.RemoveAddon)
+
 	// Auth routes (public)
 	r.Post("/auth/register", h.Register)
 	r.Post("/auth/login", h.Login)

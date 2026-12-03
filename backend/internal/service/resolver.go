@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -113,7 +112,7 @@ func (r *embedResolver) fetch(ctx context.Context, rawURL, referer string, maxBy
 
 // ---------------------------------------------------------------------------
 // Shared session-cookie registry, consumed by the /api/stream proxy so that
-// HLS manifests/segments behind Cloudflare (streamc.xyz) keep working after
+// HLS manifests/segments behind protected embed hosts keep working after
 // the resolver established a cleared session.
 // ---------------------------------------------------------------------------
 
@@ -398,21 +397,6 @@ func (r *embedResolver) ResolveDirectStream(ctx context.Context, embedURL string
 		return entry.url, entry.ext
 	}
 
-	// streamc.xyz hides its real stream behind an obfuscated token; the
-	// manifest it serves is whole-playlist AES-GCM encrypted, so no standard
-	// HLS client can decode it — only the site's own JS player. When the
-	// token does not verify as a plain manifest, fall through so the
-	// extractor hands the embed page itself to the client for iframe playback.
-	if strings.Contains(key, "streamc.xyz") {
-		if u := r.resolveStreamcToken(ctx, key); u != "" {
-			if res := r.probeOne(ctx, u); res.ok && res.url != "" {
-				r.store(key, res.url, res.ext)
-				return res.url, res.ext
-			}
-			log.Printf("[resolver] streamc token not directly playable (encrypted manifest), falling back to embed page")
-		}
-	}
-
 	var found []string
 	seenPages := map[string]bool{key: true}
 	seenURLs := map[string]bool{}
@@ -523,60 +507,4 @@ func extOfStream(raw string) string {
 	default:
 		return "mp4"
 	}
-}
-
-// resolveStreamcToken implements the streamc.xyz embed algorithm:
-//  1. Fetch the embed page (e.g. embed15.streamc.xyz/embed.php?hash=...)
-//  2. Find the element carrying data-obf="<base64 JSON>" whose JSON holds the
-//     "sUb" token (a base64 string that doubles as the stream path)
-//  3. The resulting "https://<host>/<sUb>" manifest is whole-playlist
-//     AES-GCM encrypted (#ENC-AESGCM) and only the site's JS player can
-//     decode it — callers must probe before returning it as a direct stream.
-func (r *embedResolver) resolveStreamcToken(ctx context.Context, embedURL string) string {
-	origin := originOf(embedURL)
-	if origin == "" {
-		return ""
-	}
-	body, status, err := r.fetch(ctx, embedURL, "", resolverMaxBodyBytes)
-	if err != nil || status >= 400 {
-		log.Printf("[resolver] streamc page fetch failed: status=%d err=%v", status, err)
-		return ""
-	}
-
-	var token string
-	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
-	if err == nil {
-		doc.Find("*").EachWithBreak(func(_ int, sel *goquery.Selection) bool {
-			for _, attr := range []string{"data-obf", "data-config", "data-player", "data-source"} {
-				raw, ok := sel.Attr(attr)
-				if !ok || raw == "" {
-					continue
-				}
-				decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
-				if err != nil {
-					continue
-				}
-				var cfg map[string]interface{}
-				if json.Unmarshal(decoded, &cfg) == nil {
-					if s, ok := cfg["sUb"].(string); ok && s != "" {
-						token = s
-						return false
-					}
-				}
-			}
-			return true
-		})
-	}
-
-	if token == "" {
-		// Fallback: the JS may hold it in an escaped form.
-		if m := regexp.MustCompile(`sUb["']?\s*[:=]\s*["']([A-Za-z0-9+/=]{40,})["']`).FindStringSubmatch(string(body)); len(m) > 1 {
-			token = m[1]
-		}
-	}
-	if token == "" {
-		log.Printf("[resolver] no sUb token found in streamc page")
-		return ""
-	}
-	return origin + "/" + token
 }

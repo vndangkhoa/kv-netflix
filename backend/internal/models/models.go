@@ -65,6 +65,19 @@ type Category struct {
 	Slug string
 }
 
+// ScraperAddon stores a user-registered external scraper addon endpoint.
+type ScraperAddon struct {
+	ID          uint      `json:"id" gorm:"primaryKey"`
+	Name        string    `json:"name" gorm:"size:255"`
+	URL         string    `json:"url" gorm:"uniqueIndex;size:1000"`
+	Description string    `json:"description" gorm:"size:1000"`
+	Version     string    `json:"version" gorm:"size:64"`
+	SourceCount int       `json:"source_count" gorm:"default:0"`
+	Enabled     bool      `json:"enabled" gorm:"default:true"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 // ── Auth Models ─────────────────────────────────────────────────────
 
 type User struct {

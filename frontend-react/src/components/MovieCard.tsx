@@ -25,7 +25,7 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                 const parsed = JSON.parse(jsonStr);
                 const path = parsed.original || parsed.poster || parsed.resize || '';
                 if (path) {
-                    url = path.startsWith('http') ? path : `https://phim.nguonc.com${path.startsWith('/') ? '' : '/'}${path}`;
+                    url = path;
                 }
             } catch { /* ignore malformed JSON thumbnails */ }
         }

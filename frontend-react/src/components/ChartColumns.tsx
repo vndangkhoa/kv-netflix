@@ -33,7 +33,7 @@ const getRawImageUrl = (url: string | undefined) => {
             const end = clean.lastIndexOf('}');
             const parsed = JSON.parse(clean.substring(start, end + 1));
             const path = parsed.original || parsed.poster || parsed.resize || '';
-            if (path) clean = path.startsWith('http') ? path : `https://phim.nguonc.com${path.startsWith('/') ? '' : '/'}${path}`;
+            if (path) clean = path;
         } catch { /* ignore */ }
     }
     if (clean.startsWith('//')) return `https:${clean}`;
@@ -85,9 +85,14 @@ export const ChartColumns = () => {
     }, []);
 
     const renderChartItems = (movies: Movie[] | undefined) => {
-        if (!movies || movies.length === 0) {
+        if (!movies) {
             return (
                 <div className="text-xs text-[var(--text-dim)] py-6 text-center">{t.loading}</div>
+            );
+        }
+        if (movies.length === 0) {
+            return (
+                <div className="text-xs text-[var(--text-dim)] py-6 text-center">No active media source configured</div>
             );
         }
         return movies.map((m, i) => (

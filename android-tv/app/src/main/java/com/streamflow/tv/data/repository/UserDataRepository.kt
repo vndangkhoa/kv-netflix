@@ -190,7 +190,7 @@ class UserDataRepository(private val context: Context) {
     // --- Server URL ---
 
     val serverUrl: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[SERVER_URL_KEY] ?: "https://nf.khoavo.myds.me"
+        prefs[SERVER_URL_KEY] ?: "http://your-nas-ip:8000"
     }
 
     suspend fun setServerUrl(url: String) {

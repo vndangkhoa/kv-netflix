@@ -1145,7 +1145,7 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
 
                     const rawStreamUrl = source?.stream_url ? getRawStreamUrl(source.stream_url) : '';
                     const isEmbedStream = !!source?.isEmbed || source?.ext === 'embed' || source?.format_id === 'embed' ||
-                        (rawStreamUrl && (rawStreamUrl.includes('embed.php') || rawStreamUrl.includes('streamc.xyz/embed') || rawStreamUrl.includes('/embed/') || rawStreamUrl.includes('vidlink.pro') || rawStreamUrl.includes('vidsrc') || rawStreamUrl.includes('autoembed')));
+                        (rawStreamUrl && (rawStreamUrl.includes('embed.php') || rawStreamUrl.includes('/embed/')));
 
                     return (
                         <>

@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"streamflow-backend/internal/models"
@@ -113,8 +112,8 @@ func TestStreamSubtitleVTT(t *testing.T) {
 	r := chi.NewRouter()
 	RegisterRoutes(r, h)
 
-	t.Run("valid_vsmov_upstream_normalized", func(t *testing.T) {
-		upstream := "https://v8.streamvsmov.com/video/abc/subtitle/vie_0.vtt"
+	t.Run("valid_upstream_normalized", func(t *testing.T) {
+		upstream := "https://cdn-sub.example.org/video/abc/subtitle/vie_0.vtt"
 		req := httptest.NewRequest(http.MethodGet, "/stream/vtt?url="+url.QueryEscape(upstream), nil)
 		rec := httptest.NewRecorder()
 
@@ -123,8 +122,8 @@ func TestStreamSubtitleVTT(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body=%q)", rec.Code, rec.Body.String())
 		}
-		if gotReferer != "https://vsmov.com/" {
-			t.Errorf("Referer = %q, want https://vsmov.com/", gotReferer)
+		if gotReferer != "https://cdn-sub.example.org" {
+			t.Errorf("Referer = %q, want https://cdn-sub.example.org", gotReferer)
 		}
 		if gotUA != defaultUserAgent {
 			t.Errorf("User-Agent = %q, want %q", gotUA, defaultUserAgent)
@@ -179,7 +178,7 @@ func TestStreamSubtitleVTT(t *testing.T) {
 	})
 
 	t.Run("upstream_404_passthrough_not_rewritten_as_webvtt", func(t *testing.T) {
-		upstream := "https://v8.streamvsmov.com/video/abc/subtitle/missing.vtt"
+		upstream := "https://cdn-sub.example.org/video/abc/subtitle/missing.vtt"
 		req := httptest.NewRequest(http.MethodGet, "/stream/vtt?url="+url.QueryEscape(upstream), nil)
 		rec := httptest.NewRecorder()
 
@@ -201,23 +200,14 @@ func TestStreamSubtitleVTT(t *testing.T) {
 }
 
 func TestGetStreamSubtitles_RewritesURLWithoutMutatingCache(t *testing.T) {
-	var upstreamHits int32
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&upstreamHits, 1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`<html><script>var cfg = { subtitles: [{"name":"Tiếng Việt","url":"/video/test-cache-id/subtitle/vie_0.vtt","code":"vie"}] };</script></html>`))
-	}))
-	defer srv.Close()
-
-	embedURL := "https://v8.streamvsmov.com/video/test-cache-id"
-	subtitleCache.Delete(embedURL)
+	embedURL := "https://cdn-sub.example.org/video/test-cache-id"
+	rawExpected := "https://cdn-sub.example.org/video/test-cache-id/subtitle/vie_0.vtt"
+	subtitleCache.Store(embedURL, []models.SubtitleTrack{
+		{Label: "Tiếng Việt", Lang: "vie", URL: rawExpected},
+	})
 	defer subtitleCache.Delete(embedURL)
 
-	h := &Handler{
-		StreamClient: newMockedTLSClient(srv),
-	}
-
-	rawExpected := "https://v8.streamvsmov.com/video/test-cache-id/subtitle/vie_0.vtt"
+	h := &Handler{}
 
 	// Request 1: HTTPS via X-Forwarded-Proto on public domain
 	req1 := httptest.NewRequest(http.MethodGet, "http://movies.example.com/api/stream/subtitles?embedUrl="+url.QueryEscape(embedURL), nil)
@@ -247,7 +237,7 @@ func TestGetStreamSubtitles_RewritesURLWithoutMutatingCache(t *testing.T) {
 		t.Fatalf("subtitleCache was mutated: got %+v, want raw URL %q", cachedTracks, rawExpected)
 	}
 
-	// Request 2: Plain HTTP on LAN host served from cache (no extra upstream hit, no double-wrap)
+	// Request 2: Plain HTTP on LAN host served from cache (no double-wrap)
 	req2 := httptest.NewRequest(http.MethodGet, "http://10.0.2.2:8080/api/stream/subtitles?embedUrl="+url.QueryEscape(embedURL), nil)
 	rec2 := httptest.NewRecorder()
 	h.GetStreamSubtitles(rec2, req2)
@@ -262,9 +252,6 @@ func TestGetStreamSubtitles_RewritesURLWithoutMutatingCache(t *testing.T) {
 	want2 := "http://10.0.2.2:8080/api/stream/vtt?url=" + url.QueryEscape(rawExpected)
 	if len(subs2) != 1 || subs2[0].URL != want2 {
 		t.Fatalf("req2 subs = %+v, want URL %q", subs2, want2)
-	}
-	if hits := atomic.LoadInt32(&upstreamHits); hits != 1 {
-		t.Errorf("upstreamHits = %d, want 1 (second call should hit subtitleCache)", hits)
 	}
 }
 
@@ -290,21 +277,21 @@ func (s *stubSubtitleMovieProvider) GetMovieDetail(slug string) (*models.RophimM
 }
 
 func TestGetMovieDetail_RewritesSubtitleTracksWithoutDoubleWrap(t *testing.T) {
-	rawSub := "https://v8.streamvsmov.com/video/xyz/subtitle/vie_0.vtt"
-	alreadyProxied := "https://preset.example.com/api/stream/vtt?url=https%3A%2F%2Fv8.streamvsmov.com%2Fsub.vtt"
+	rawSub := "https://cdn-sub.example.org/video/xyz/subtitle/vie_0.vtt"
+	alreadyProxied := "https://preset.example.com/api/stream/vtt?url=https%3A%2F%2Fcdn-sub.example.org%2Fsub.vtt"
 
 	provider := &stubSubtitleMovieProvider{
 		movie: &models.RophimMovie{
 			ID:       "test-movie",
 			Title:    "Test Movie",
 			Slug:     "test-movie",
-			Provider: "VSMOV",
+			Provider: "SampleSource",
 			Episodes: []models.Episode{
 				{
 					Number:     1,
 					Title:      "Full",
-					URL:        "https://v8.streamvsmov.com/stream/xyz/master.m3u8",
-					ServerName: "VSMOV - Vietsub #1",
+					URL:        "https://cdn-sub.example.org/stream/xyz/master.m3u8",
+					ServerName: "SampleSource - Primary",
 					Subtitles: []models.SubtitleTrack{
 						{Label: "Tiếng Việt", Lang: "vi", URL: rawSub, Default: true},
 						{Label: "English", Lang: "en", URL: alreadyProxied},
