@@ -2,45 +2,67 @@ package com.kvnetflix.mobile.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Web frontend exact colors (Golden Yellow KV branding)
-val KvYellow = Color(0xFFFFD875)
-val KvYellowHover = Color(0xFFFECF59)
-val KvYellowBg = Color(0x26FFD875)
-val KvOnAccent = Color(0xFF191B24)
+// Brand & Accent (Obsidian Cinema Gold)
+val KvGold = Color(0xFFF5C451)
+val KvGoldHover = Color(0xFFFAD16E)
+val KvGoldLightText = Color(0xFF9A6B00) // 5.1:1 contrast on #FFFFFF
+val KvGoldBgDark = Color(0x29F5C451)
+val KvGoldBgLight = Color(0x249A6B00)
+val KvOnAccent = Color(0xFF111113)
 
-val NetflixRed = Color(0xFFE50914)
-val NetflixRedHover = Color(0xFFF40B17)
-val NetflixRedBg = Color(0x1AE50914)
+// Dark Palette — Obsidian Cinema
+val DarkBgPrimary = Color(0xFF000000)
+val DarkBgSecondary = Color(0xFF1C1C1E)
+val DarkBgTertiary = Color(0xFF2C2C2E)
+val DarkBgElevated = Color(0xFF242426)
+val DarkBgGrouped = Color(0xFF000000)
 
-val DarkBg = Color(0xFF0A0A0A)
-val DarkSecondary = Color(0xFF141414)
-val DarkTertiary = Color(0xFF1A1A1A)
-val DarkElevated = Color(0xFF222222)
+val DarkGlassSurface = Color(0xD61C1C1E) // ~84% opacity
+val DarkGlassSurfaceClear = Color(0x521C1C1E) // ~32% opacity over media
+val DarkGlassBorder = Color(0x24FFFFFF) // ~14% white hairline
+val DarkGlassHighlight = Color(0x14FFFFFF) // ~8% top specular sheen
+val DarkSeparator = Color(0x2E545458) // Apple iOS dark separator
+val DarkHoverOverlay = Color(0x14FFFFFF)
+val DarkScrim = Color(0x59000000) // ~35% dimming layer
 
-val LightBg = Color(0xFFF5F5F5)
-val LightSecondary = Color(0xFFFFFFFF)
-val LightTertiary = Color(0xFFF0F0F0)
-val LightElevated = Color(0xFFE5E5E5)
+val DarkTextPrimary = Color(0xFFF5F5F7)
+val DarkTextSecondary = Color(0xFFAEAEB2)
+val DarkTextMuted = Color(0xFF8E8E93) // 5.2:1 on #1C1C1E
 
-val TextWhite = Color(0xFFFFFFFF)
-val TextLightGray = Color(0xFFD1D5DB)
-val TextGray = Color(0xFF9CA3AF)
-val TextDimGray = Color(0xFF6B7280)
+// Light Palette — Editorial Alabaster
+val LightBgPrimary = Color(0xFFF2F2F7)
+val LightBgSecondary = Color(0xFFFFFFFF)
+val LightBgTertiary = Color(0xFFE5E5EA)
+val LightBgElevated = Color(0xFFFFFFFF)
+val LightBgGrouped = Color(0xFFF2F2F7)
 
-val TextDark = Color(0xFF111111)
-val TextDarkSecondary = Color(0xFF374151)
+val LightGlassSurface = Color(0xDBFFFFFF) // ~86% opacity
+val LightGlassSurfaceClear = Color(0x521C1C1E) // Clear glass over media stays dark-tinted
+val LightGlassBorder = Color(0x14000000) // ~8% black hairline
+val LightGlassHighlight = Color(0x80FFFFFF) // Top specular sheen
+val LightSeparator = Color(0x293C3C43) // Apple iOS light separator
+val LightHoverOverlay = Color(0x0D000000)
+val LightScrim = Color(0x59000000)
 
-val BorderLight = Color(0x1AFFFFFF)
-val BorderSubtle = Color(0x0DFFFFFF)
-val BorderDark = Color(0x1A000000)
+val LightTextPrimary = Color(0xFF1C1C1E)
+val LightTextSecondary = Color(0xFF48484A)
+val LightTextMuted = Color(0xFF636366) // 5.4:1 on #F2F2F7
 
-val GreenMatch = Color(0xFF22C55E)
+// Semantic System Colors (iOS/macOS system colors)
+val DarkGreen = Color(0xFF30D158)
+val LightGreen = Color(0xFF248A3D)
 
-// Web frontend exact colors
-val Cyan = Color(0xFF06B6D4)
-val Blue = Color(0xFF3B82F6)
-val Teal = Color(0xFF22D3EE)
+val DarkRed = Color(0xFFFF453A)
+val LightRed = Color(0xFFD70015)
 
-// Apple theme
-val Silver = Color(0xFFA1A1AA)
-val LightSilver = Color(0xFFD4D4D8)
+val DarkBlue = Color(0xFF0A84FF)
+val LightBlue = Color(0xFF007AFF)
+
+val DarkOrange = Color(0xFFFF9F0A)
+val LightOrange = Color(0xFFC93400)
+
+val DarkIndigo = Color(0xFF5E5CE6)
+val LightIndigo = Color(0xFF5856D6)
+
+// Backward-compatible aliases
+val GreenMatch = DarkGreen

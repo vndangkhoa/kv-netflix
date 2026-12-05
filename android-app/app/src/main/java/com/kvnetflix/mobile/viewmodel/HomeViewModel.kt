@@ -87,6 +87,18 @@ class HomeViewModel : ViewModel() {
         )
     }
 
+    fun toggleMyList(movie: Movie) {
+        val repo = userRepo ?: return
+        viewModelScope.launch {
+            val isSaved = _uiState.value.myListMovies.any { it.slug == movie.slug }
+            if (isSaved) {
+                repo.removeFromMyList(movie.slug)
+            } else {
+                repo.addToMyList(movie)
+            }
+        }
+    }
+
     private suspend fun loadAllPagesForCategory(categorySlug: String, maxPages: Int = 10): List<Movie> {
         // Probe page 1 first to learn how much content exists, then fetch the
         // remaining pages concurrently instead of one-by-one.

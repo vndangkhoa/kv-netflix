@@ -11,24 +11,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.kvnetflix.mobile.ui.components.appleHoverable
 import com.kvnetflix.mobile.ui.theme.KvTheme
+import com.kvnetflix.mobile.ui.theme.tabular
 import kotlinx.coroutines.delay
 
 private val TabletopSpeedSteps = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -193,7 +195,7 @@ fun KvTabletopVideoControls(
 }
 
 @Composable
-private fun KvTabletopVideoControlsBody(
+fun KvTabletopVideoControlsBody(
     title: String,
     subtitle: String,
     isPlaying: Boolean,
@@ -221,8 +223,9 @@ private fun KvTabletopVideoControlsBody(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        color = colors.bgSecondary
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = colors.bgSecondary,
+        border = BorderStroke(0.5.dp, colors.borderSubtle)
     ) {
         Column(
             modifier = Modifier
@@ -248,26 +251,28 @@ private fun KvTabletopVideoControlsBody(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "Video controls",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(44.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Hide video controls",
                         tint = colors.textPrimary
                     )
                 }
             }
 
-            HorizontalDivider(color = colors.borderPrimary)
+            HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
 
             Column(
                 modifier = Modifier
@@ -293,7 +298,7 @@ private fun KvTabletopVideoControlsBody(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -316,46 +321,46 @@ private fun KvTabletopVideoControlsBody(
                             .alpha(if (hasPrevious) 1f else 0.35f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SkipPrevious,
+                            imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Previous episode",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                     IconButton(onClick = onReplay10, modifier = Modifier.size(52.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Replay10,
+                            imageVector = Icons.Rounded.Replay10,
                             contentDescription = "Rewind 10 seconds",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                     Surface(
                         onClick = onPlayPause,
                         shape = CircleShape,
                         color = colors.bgTertiary,
-                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
                         modifier = Modifier.size(72.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = when {
-                                    isEnded -> Icons.Filled.Replay
-                                    isPlaying -> Icons.Filled.Pause
-                                    else -> Icons.Filled.PlayArrow
+                                    isEnded -> Icons.Rounded.Replay
+                                    isPlaying -> Icons.Rounded.Pause
+                                    else -> Icons.Rounded.PlayArrow
                                 },
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = colors.textPrimary,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(40.dp)
                             )
                         }
                     }
                     IconButton(onClick = onForward10, modifier = Modifier.size(52.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Forward10,
+                            imageVector = Icons.Rounded.Forward10,
                             contentDescription = "Forward 10 seconds",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                     }
                     IconButton(
@@ -366,10 +371,10 @@ private fun KvTabletopVideoControlsBody(
                             .alpha(if (hasNext) 1f else 0.35f)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.SkipNext,
+                            imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next episode",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
@@ -378,7 +383,7 @@ private fun KvTabletopVideoControlsBody(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -387,40 +392,43 @@ private fun KvTabletopVideoControlsBody(
                 ) {
                     Text(
                         text = positionLabel,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = colors.textMuted
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .heightIn(min = 44.dp)
+                                .clip(CircleShape)
                                 .background(colors.bgTertiary)
-                                .border(1.dp, colors.borderPrimary, RoundedCornerShape(8.dp))
+                                .border(0.5.dp, colors.borderSubtle, CircleShape)
+                                .appleHoverable(CircleShape)
                                 .clickable(onClick = onCycleSpeed)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = formatSpeedChip(playbackSpeed),
-                                color = if (playbackSpeed != 1f) colors.accent else colors.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                color = if (playbackSpeed != 1f) colors.accentText else colors.textPrimary,
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                fontSize = 13.sp
                             )
                         }
-                        IconButton(onClick = onToggleMute, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = onToggleMute, modifier = Modifier.size(44.dp)) {
                             Icon(
-                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff
-                                else Icons.AutoMirrored.Filled.VolumeUp,
+                                imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff
+                                else Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = if (isMuted) "Unmute" else "Mute",
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        IconButton(onClick = onFullscreen, modifier = Modifier.size(34.dp)) {
+                        IconButton(onClick = onFullscreen, modifier = Modifier.size(44.dp)) {
                             Icon(
-                                imageVector = Icons.Filled.Fullscreen,
+                                imageVector = Icons.Rounded.Fullscreen,
                                 contentDescription = "Fullscreen",
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(22.dp)

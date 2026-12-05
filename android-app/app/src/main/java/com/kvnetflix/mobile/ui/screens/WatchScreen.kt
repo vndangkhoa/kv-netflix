@@ -20,9 +20,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -38,12 +40,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -57,21 +61,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Crop169
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPicture
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Crop169
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPicture
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,11 +83,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -102,8 +106,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,12 +144,16 @@ import com.kvnetflix.mobile.data.model.MovieDetail
 import com.kvnetflix.mobile.data.repository.UserDataRepository
 import com.kvnetflix.mobile.ui.adaptive.LocalWindowState
 import com.kvnetflix.mobile.ui.adaptive.findActivity
+import com.kvnetflix.mobile.ui.components.AppleGlassIconButton
+import com.kvnetflix.mobile.ui.components.AppleSectionHeader
 import com.kvnetflix.mobile.ui.components.CompactMovieRow
 import com.kvnetflix.mobile.ui.components.EpisodeGrid
 import com.kvnetflix.mobile.ui.components.HorizontalMovieCard
+import com.kvnetflix.mobile.ui.components.LiquidGlassSurface
 import com.kvnetflix.mobile.ui.components.MovieRow
-import com.kvnetflix.mobile.ui.theme.GreenMatch
+import com.kvnetflix.mobile.ui.components.appleHoverable
 import com.kvnetflix.mobile.ui.theme.KvTheme
+import com.kvnetflix.mobile.ui.theme.tabular
 import com.kvnetflix.mobile.util.Constants
 import com.kvnetflix.mobile.util.stripHtml
 import com.kvnetflix.mobile.viewmodel.PlayerUiState
@@ -307,12 +321,10 @@ fun WatchScreen(
     val canToggleTheater = windowState.isLandscapeTwoPaneWatch && !windowState.isTabletop
     val theaterMode = isTheater && canToggleTheater
 
-    // Reset user pause state when changing episode
     LaunchedEffect(uiState.currentEpisode) {
         userPaused = false
     }
 
-    // Black status bar strip above player with white icons during watch; restore on exit
     DisposableEffect(activity) {
         val window = activity?.window
         if (window != null) {
@@ -333,7 +345,6 @@ fun WatchScreen(
         }
     }
 
-    // Hide/show system bars on fullscreen toggle without locking portrait afterwards
     LaunchedEffect(isFullscreen) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -377,8 +388,6 @@ fun WatchScreen(
         viewModel.loadPlayer(slug, episode, userRepo)
     }
 
-    // Hoisted ExoPlayer instance so folding/unfolding, rotating, or toggling theater/fullscreen
-    // transfers the active player surface seamlessly without resetting playback.
     val exoPlayer = remember {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -560,25 +569,25 @@ fun WatchScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            IconButton(
+            AppleGlassIconButton(
                 onClick = onBack,
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = if (language == "vi") "Quay lại" else "Back",
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = colors.textPrimary
-                )
-            }
+                    .padding(16.dp)
+            )
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 CircularProgressIndicator(color = colors.accent)
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("Loading stream...", color = colors.textSecondary, fontSize = 14.sp)
+                Text(
+                    text = if (language == "vi") "Đang tải stream..." else "Loading stream...",
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
         return
@@ -592,18 +601,14 @@ fun WatchScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            IconButton(
+            AppleGlassIconButton(
                 onClick = onBack,
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = if (language == "vi") "Quay lại" else "Back",
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = colors.textPrimary
-                )
-            }
+                    .padding(16.dp)
+            )
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -612,16 +617,24 @@ fun WatchScreen(
             ) {
                 Text(
                     text = uiState.error ?: "Error loading stream",
-                    color = Color.Red,
-                    fontSize = 14.sp,
+                    color = colors.semanticRed,
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = { viewModel.retryStream() },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent
+                    ),
+                    shape = CircleShape,
+                    modifier = Modifier.height(44.dp)
                 ) {
-                    Text("Retry", color = colors.onAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(
+                        text = if (language == "vi") "Thử lại" else "Retry",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -640,9 +653,57 @@ fun WatchScreen(
         positionMs = target
     }
 
-    // Shared player surface composable: renders either WebView embed or ExoPlayer + controls
     val playerContent: @Composable (Modifier, Boolean) -> Unit = { playerModifier, hideOverlayControls ->
-        Box(modifier = playerModifier.background(Color.Black)) {
+        Box(
+            modifier = playerModifier
+                .background(Color.Black)
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown || shouldUseEmbed) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.Spacebar, Key.K -> {
+                            if (exoPlayer.isPlaying) {
+                                exoPlayer.pause()
+                                userPaused = true
+                            } else {
+                                exoPlayer.play()
+                                userPaused = false
+                            }
+                            isControlsVisible = true
+                            true
+                        }
+                        Key.DirectionLeft, Key.J -> {
+                            seekBy(-10_000L)
+                            seekFlash = "back"
+                            isControlsVisible = true
+                            true
+                        }
+                        Key.DirectionRight, Key.L -> {
+                            seekBy(10_000L)
+                            seekFlash = "forward"
+                            isControlsVisible = true
+                            true
+                        }
+                        Key.F -> {
+                            isFullscreen = !isFullscreen
+                            true
+                        }
+                        Key.M -> {
+                            exoPlayer.volume = if (exoPlayer.volume == 0f) 1f else 0f
+                            true
+                        }
+                        Key.Escape -> {
+                            if (isFullscreen) {
+                                isFullscreen = false
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                }
+        ) {
             if (shouldUseEmbed) {
                 val embedSource = currentSource ?: return@Box
                 val webView = remember(context, embedSource.streamUrl) {
@@ -722,52 +783,35 @@ fun WatchScreen(
                                     listOf(Color(0xB3000000), Color.Transparent)
                                 )
                             )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                             .align(Alignment.TopStart),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        IconButton(
+                        AppleGlassIconButton(
                             onClick = {
-                                if (isFullscreen) {
-                                    isFullscreen = false
-                                } else {
-                                    onBack()
-                                }
+                                if (isFullscreen) isFullscreen = false else onBack()
                             },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                "Back",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            clearVariant = true
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                         if (!isFullscreen && canToggleTheater) {
-                            IconButton(
+                            AppleGlassIconButton(
                                 onClick = { isTheater = !isTheater },
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (theaterMode) Icons.Default.AspectRatio else Icons.Default.Crop169,
-                                    contentDescription = if (theaterMode) "Default view" else "Theater mode",
-                                    tint = if (theaterMode) colors.accent else Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { isFullscreen = !isFullscreen },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                "Fullscreen",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                                icon = if (theaterMode) Icons.Rounded.AspectRatio else Icons.Rounded.Crop169,
+                                contentDescription = if (theaterMode) "Default view" else "Theater mode",
+                                tint = if (theaterMode) colors.accent else Color.White,
+                                clearVariant = true
                             )
                         }
+                        AppleGlassIconButton(
+                            onClick = { isFullscreen = !isFullscreen },
+                            icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                            contentDescription = "Fullscreen",
+                            clearVariant = true
+                        )
                     }
                 }
             } else if (currentSource != null) {
@@ -795,14 +839,13 @@ fun WatchScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Elevated Subtitle Overlay
                 if (currentCues.isNotEmpty() && !isInPip) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
                                 bottom = if (barsVisible) {
-                                    if (isFullscreen) 110.dp else 94.dp
+                                    if (isFullscreen) 114.dp else 98.dp
                                 } else {
                                     if (isFullscreen) 48.dp else 16.dp
                                 }
@@ -818,7 +861,7 @@ fun WatchScreen(
                                 cue.text?.let { text ->
                                     Box(
                                         modifier = Modifier
-                                            .background(Color(0xB3000000), RoundedCornerShape(4.dp))
+                                            .background(Color(0xB8000000), RoundedCornerShape(6.dp))
                                             .padding(horizontal = 12.dp, vertical = 4.dp)
                                     ) {
                                         Text(
@@ -836,7 +879,6 @@ fun WatchScreen(
                     }
                 }
 
-                // Gesture layer: single tap toggles controls, double-tap seeks +-10s
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -856,25 +898,21 @@ fun WatchScreen(
                         }
                 )
 
-                // Double-tap seek feedback
                 if (seekFlash != null && !isInPip) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .background(Color(0x99000000), RoundedCornerShape(999.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    LiquidGlassSurface(
+                        modifier = Modifier.align(Alignment.Center),
+                        shape = CircleShape,
+                        clearVariant = true
                     ) {
                         Text(
-                            if (seekFlash == "back") "-10s" else "+10s",
+                            text = if (seekFlash == "back") "-10s" else "+10s",
                             color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                         )
                     }
                 }
 
-                // Buffering indicator
                 if (isBuffering && !isInPip) {
                     CircularProgressIndicator(
                         color = colors.accent,
@@ -884,7 +922,7 @@ fun WatchScreen(
                     )
                 }
 
-                // Top bar: gradient scrim + back / title / theater / PiP / fullscreen
+                // Top Clear Liquid Glass HUD
                 AnimatedVisibility(
                     visible = barsVisible,
                     enter = fadeIn(),
@@ -894,7 +932,7 @@ fun WatchScreen(
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color(0xE6000000), Color(0x33000000), Color.Transparent)
+                                listOf(Color(0xCC000000), Color(0x40000000), Color.Transparent)
                             )
                         )
                 ) {
@@ -902,88 +940,65 @@ fun WatchScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal = 8.dp,
-                                vertical = if (isFullscreen) 6.dp else 2.dp
+                                horizontal = 12.dp,
+                                vertical = if (isFullscreen) 10.dp else 8.dp
                             ),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        IconButton(
+                        AppleGlassIconButton(
                             onClick = {
-                                if (isFullscreen) {
-                                    isFullscreen = false
-                                } else {
-                                    onBack()
-                                }
+                                if (isFullscreen) isFullscreen = false else onBack()
                             },
-                            modifier = Modifier.size(if (isFullscreen) 44.dp else 40.dp)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                "Back",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            clearVariant = true
+                        )
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = uiState.movie?.title ?: "",
                                 color = Color.White,
-                                fontSize = if (isFullscreen) 15.sp else 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (hasEpisodes) {
                                 Text(
-                                    text = "Episode ${uiState.currentEpisode}",
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    fontSize = 11.sp
+                                    text = if (language == "vi") "Tập ${uiState.currentEpisode}" else "Episode ${uiState.currentEpisode}",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    style = MaterialTheme.typography.labelMedium.tabular()
                                 )
                             }
                         }
 
                         if (!isFullscreen && canToggleTheater) {
-                            IconButton(
+                            AppleGlassIconButton(
                                 onClick = { isTheater = !isTheater },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (theaterMode) Icons.Default.AspectRatio else Icons.Default.Crop169,
-                                    contentDescription = if (theaterMode) "Default view" else "Theater mode",
-                                    tint = if (theaterMode) colors.accent else Color.White,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
+                                icon = if (theaterMode) Icons.Rounded.AspectRatio else Icons.Rounded.Crop169,
+                                contentDescription = if (theaterMode) "Default view" else "Theater mode",
+                                tint = if (theaterMode) colors.accent else Color.White,
+                                clearVariant = true
+                            )
                         }
 
-                        IconButton(
+                        AppleGlassIconButton(
                             onClick = onEnterPip,
-                            modifier = Modifier.size(if (isFullscreen) 44.dp else 40.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.PictureInPicture,
-                                "PiP",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                            icon = Icons.Rounded.PictureInPicture,
+                            contentDescription = "Picture in Picture",
+                            clearVariant = true
+                        )
 
-                        IconButton(
+                        AppleGlassIconButton(
                             onClick = { isFullscreen = !isFullscreen },
-                            modifier = Modifier.size(if (isFullscreen) 44.dp else 40.dp)
-                        ) {
-                            Icon(
-                                if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                "Fullscreen",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                            icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                            contentDescription = "Fullscreen",
+                            clearVariant = true
+                        )
                     }
                 }
 
-                // Bottom controls: seek bar, time, speed, transport buttons
+                // Bottom Clear Liquid Glass HUD
                 AnimatedVisibility(
                     visible = barsVisible,
                     enter = fadeIn(),
@@ -993,22 +1008,21 @@ fun WatchScreen(
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0x4D000000), Color(0xE6000000))
+                                listOf(Color.Transparent, Color(0x66000000), Color(0xE6000000))
                             )
                         )
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Time + seek bar
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = formatPlaybackTime(if (positionMs > 0) positionMs else 0L),
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.sp
+                                color = Color.White.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.labelMedium.tabular()
                             )
                             Slider(
                                 value = positionMs.toFloat()
@@ -1025,7 +1039,7 @@ fun WatchScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(if (isFullscreen) 36.dp else 28.dp)
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 10.dp),
                                 colors = SliderDefaults.colors(
                                     thumbColor = colors.accent,
                                     activeTrackColor = colors.accent,
@@ -1034,31 +1048,45 @@ fun WatchScreen(
                             )
                             Text(
                                 text = formatPlaybackTime(durationMs),
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.sp
+                                color = Color.White.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.labelMedium.tabular()
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Box {
-                                TextButton(
-                                    onClick = { speedMenuOpen = true },
-                                    contentPadding = PaddingValues(horizontal = 6.dp)
+                                LiquidGlassSurface(
+                                    modifier = Modifier
+                                        .heightIn(min = 36.dp)
+                                        .appleHoverable(CircleShape)
+                                        .clickable { speedMenuOpen = true },
+                                    shape = CircleShape,
+                                    clearVariant = true,
+                                    elevation = 4.dp
                                 ) {
-                                    Text(
-                                        text = playbackSpeedLabel(playbackSpeed),
-                                        color = if (playbackSpeed != 1f) colors.accent else Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = playbackSpeedLabel(playbackSpeed),
+                                            color = if (playbackSpeed != 1f) colors.accent else Color.White,
+                                            style = MaterialTheme.typography.labelMedium.tabular(),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                                 DropdownMenu(
                                     expanded = speedMenuOpen,
-                                    onDismissRequest = { speedMenuOpen = false }
+                                    onDismissRequest = { speedMenuOpen = false },
+                                    containerColor = colors.bgElevated
                                 ) {
                                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { spd ->
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
                                                     playbackSpeedLabel(spd),
-                                                    color = if (spd == playbackSpeed) colors.accent else Color.Unspecified,
+                                                    color = if (spd == playbackSpeed) colors.accentText else colors.textPrimary,
                                                     fontWeight = if (spd == playbackSpeed) FontWeight.Bold else FontWeight.Normal
                                                 )
                                             },
@@ -1070,25 +1098,12 @@ fun WatchScreen(
                                     }
                                 }
                             }
-
-                            IconButton(
-                                onClick = { isFullscreen = !isFullscreen },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                    "Toggle Fullscreen",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
                         }
 
-                        // Transport row
-                        val transportSize = if (isFullscreen) 48.dp else 40.dp
-                        val playSize = if (isFullscreen) 64.dp else 48.dp
+                        val transportSize = 44.dp
+                        val playSize = if (isFullscreen) 60.dp else 52.dp
                         val transportIconSize = if (isFullscreen) 26.dp else 22.dp
-                        val playIconSize = if (isFullscreen) 34.dp else 28.dp
+                        val playIconSize = if (isFullscreen) 32.dp else 28.dp
 
                         Row(
                             modifier = Modifier
@@ -1097,9 +1112,9 @@ fun WatchScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = 2.dp,
-                                    bottom = if (isFullscreen) 20.dp else 8.dp
+                                    bottom = if (isFullscreen) 18.dp else 10.dp
                                 ),
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
@@ -1112,7 +1127,7 @@ fun WatchScreen(
                                 enabled = hasPrevEpisode
                             ) {
                                 Icon(
-                                    Icons.Default.SkipPrevious,
+                                    Icons.Rounded.SkipPrevious,
                                     "Previous episode",
                                     tint = Color.White,
                                     modifier = Modifier.size(transportIconSize)
@@ -1123,14 +1138,13 @@ fun WatchScreen(
                                 modifier = Modifier.size(transportSize)
                             ) {
                                 Icon(
-                                    Icons.Default.FastRewind,
+                                    Icons.Rounded.FastRewind,
                                     "Back 10 seconds",
                                     tint = Color.White,
                                     modifier = Modifier.size(transportIconSize)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(4.dp))
-                            IconButton(
+                            AppleGlassIconButton(
                                 onClick = {
                                     if (exoPlayer.isPlaying) {
                                         exoPlayer.pause()
@@ -1140,25 +1154,18 @@ fun WatchScreen(
                                         userPaused = false
                                     }
                                 },
-                                modifier = Modifier
-                                    .size(playSize)
-                                    .background(Color(0xCC000000), CircleShape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                            ) {
-                                Icon(
-                                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    "Play / Pause",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(playIconSize)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
+                                icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                clearVariant = true,
+                                size = playSize,
+                                iconSize = playIconSize
+                            )
                             IconButton(
                                 onClick = { seekBy(10_000L) },
                                 modifier = Modifier.size(transportSize)
                             ) {
                                 Icon(
-                                    Icons.Default.FastForward,
+                                    Icons.Rounded.FastForward,
                                     "Forward 10 seconds",
                                     tint = Color.White,
                                     modifier = Modifier.size(transportIconSize)
@@ -1174,7 +1181,7 @@ fun WatchScreen(
                                 enabled = hasNextEpisode
                             ) {
                                 Icon(
-                                    Icons.Default.SkipNext,
+                                    Icons.Rounded.SkipNext,
                                     "Next episode",
                                     tint = Color.White,
                                     modifier = Modifier.size(transportIconSize)
@@ -1194,6 +1201,7 @@ fun WatchScreen(
             WatchMovieInfoCard(
                 movie = movie,
                 isSaved = uiState.isSaved,
+                language = language,
                 onToggleSave = {
                     if (userRepo != null) viewModel.toggleMyList(userRepo)
                 },
@@ -1207,6 +1215,7 @@ fun WatchScreen(
             WatchEpisodesSection(
                 movie = movie,
                 uiState = uiState,
+                language = language,
                 onEpisodeClick = { ep -> viewModel.changeEpisode(ep.number) },
                 onServerChange = { server -> viewModel.changeServer(server) },
                 horizontalPadding = horizontalPadding
@@ -1235,7 +1244,66 @@ fun WatchScreen(
         }
     }
 
-    // ---- 5 Responsive Layout Branches ----
+    WatchLayoutContainer(
+        movie = movie,
+        uiState = uiState,
+        language = language,
+        isFullscreen = isFullscreen,
+        isInPip = isInPip,
+        theaterMode = theaterMode,
+        dismissedTabletop = dismissedTabletop,
+        shouldUseEmbed = shouldUseEmbed,
+        onShowTabletopControls = { dismissedTabletop = false },
+        onMovieClick = onMovieClick,
+        playerContent = playerContent,
+        tabletopControlsContent = { mod ->
+            KvTabletopVideoControls(
+                player = exoPlayer,
+                title = movie?.title.orEmpty(),
+                subtitle = tabletopSubtitle,
+                hasPrevEpisode = hasPrevEpisode,
+                hasNextEpisode = hasNextEpisode,
+                playbackSpeed = playbackSpeed,
+                onPlaybackSpeedChange = { playbackSpeed = it },
+                onPreviousEpisode = {
+                    if (hasPrevEpisode) viewModel.changeEpisode(uiState.currentEpisode - 1)
+                },
+                onNextEpisode = {
+                    if (hasNextEpisode) viewModel.changeEpisode(uiState.currentEpisode + 1)
+                },
+                onFullscreen = { isFullscreen = true },
+                onClose = { dismissedTabletop = true },
+                onUserPausedChanged = { userPaused = it },
+                modifier = mod
+            )
+        },
+        movieInfoBlock = movieInfoBlock,
+        episodesBlock = episodesBlock,
+        genresBlock = genresBlock
+    )
+}
+
+@Composable
+fun WatchLayoutContainer(
+    movie: MovieDetail?,
+    uiState: PlayerUiState,
+    language: String,
+    isFullscreen: Boolean,
+    isInPip: Boolean,
+    theaterMode: Boolean,
+    dismissedTabletop: Boolean,
+    shouldUseEmbed: Boolean,
+    onShowTabletopControls: () -> Unit,
+    onMovieClick: (String) -> Unit,
+    playerContent: @Composable (Modifier, Boolean) -> Unit,
+    tabletopControlsContent: @Composable (Modifier) -> Unit,
+    movieInfoBlock: @Composable (Modifier) -> Unit,
+    episodesBlock: @Composable (Dp) -> Unit,
+    genresBlock: @Composable (Dp) -> Unit
+) {
+    val colors = KvTheme.colors
+    val windowState = LocalWindowState.current
+
     when {
         isFullscreen || isInPip -> {
             Box(
@@ -1248,7 +1316,6 @@ fun WatchScreen(
         }
 
         windowState.isTabletop -> {
-            // 1. Flex / Tabletop mode (half-opened horizontal hinge)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1278,25 +1345,7 @@ fun WatchScreen(
                             .fillMaxWidth()
                     ) {
                         if (!dismissedTabletop && !shouldUseEmbed) {
-                            KvTabletopVideoControls(
-                                player = exoPlayer,
-                                title = movie?.title.orEmpty(),
-                                subtitle = tabletopSubtitle,
-                                hasPrevEpisode = hasPrevEpisode,
-                                hasNextEpisode = hasNextEpisode,
-                                playbackSpeed = playbackSpeed,
-                                onPlaybackSpeedChange = { playbackSpeed = it },
-                                onPreviousEpisode = {
-                                    if (hasPrevEpisode) viewModel.changeEpisode(uiState.currentEpisode - 1)
-                                },
-                                onNextEpisode = {
-                                    if (hasNextEpisode) viewModel.changeEpisode(uiState.currentEpisode + 1)
-                                },
-                                onFullscreen = { isFullscreen = true },
-                                onClose = { dismissedTabletop = true },
-                                onUserPausedChanged = { userPaused = it },
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            tabletopControlsContent(Modifier.fillMaxSize())
                         } else {
                             Column(
                                 modifier = Modifier
@@ -1313,25 +1362,25 @@ fun WatchScreen(
                                     ) {
                                         Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .background(colors.bgTertiary)
-                                                .border(1.dp, colors.borderPrimary, RoundedCornerShape(18.dp))
-                                                .clickable { dismissedTabletop = false }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                .heightIn(min = 44.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.bgSecondary)
+                                                .border(0.5.dp, colors.borderSubtle, CircleShape)
+                                                .clickable(onClick = onShowTabletopControls)
+                                                .padding(horizontal = 14.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Tune,
+                                                imageVector = Icons.Rounded.Tune,
                                                 contentDescription = null,
-                                                tint = colors.accent,
+                                                tint = colors.accentText,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "Show video controls",
+                                                text = if (language == "vi") "Hiện điều khiển" else "Show video controls",
                                                 color = colors.textPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium
+                                                style = MaterialTheme.typography.labelMedium
                                             )
                                         }
                                     }
@@ -1362,7 +1411,6 @@ fun WatchScreen(
         }
 
         windowState.isFoldablePortraitWatch -> {
-            // 2. Unfolded Foldable Portrait (600-839dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1414,118 +1462,58 @@ fun WatchScreen(
         }
 
         windowState.isLandscapeTwoPaneWatch -> {
-            // 3. Unfolded Foldable Landscape / Book Posture / Tablet Watch Screen
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colors.bgPrimary)
+                    .background(colors.bgPrimary),
+                contentAlignment = Alignment.TopCenter
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color.Black)
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
-                )
-
-                val sidePanelContent: LazyListScope.() -> Unit = {
-                    if (movie != null && !movie.episodes.isNullOrEmpty()) {
-                        item {
-                            episodesBlock(0.dp)
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-                    }
-                    if (uiState.recommendations.isNotEmpty()) {
-                        item {
-                            WatchRecommendationsHeader(
-                                language = language,
-                                horizontalPadding = 0.dp
-                            )
-                        }
-                        itemsIndexed(
-                            items = uiState.recommendations,
-                            key = { idx, rec -> "rec_${rec.slug}_$idx" }
-                        ) { _, rec ->
-                            CompactMovieRow(
-                                movie = rec,
-                                onClick = { onMovieClick(rec.slug) }
-                            )
-                        }
-                    }
-                }
-
-                if (theaterMode) {
-                    // Theater: full-width pinned player on top, info + elevated side panel below
-                    BoxWithConstraints(
+                        .widthIn(max = 1600.dp)
+                        .fillMaxSize()
+                        .background(colors.bgPrimary)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
                             .fillMaxWidth()
-                    ) {
-                        val playerHeight = min(maxWidth * 9f / 16f, maxHeight * 0.72f)
-                        val playerWidth = playerHeight * 16f / 9f
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(playerHeight)
-                                    .background(Color.Black),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                playerContent(
-                                    Modifier
-                                        .width(playerWidth)
-                                        .fillMaxHeight(),
-                                    false
+                            .background(Color.Black)
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                    )
+
+                    val sidePanelContent: LazyListScope.() -> Unit = {
+                        if (movie != null && !movie.episodes.isNullOrEmpty()) {
+                            item {
+                                episodesBlock(0.dp)
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+                        }
+                        if (uiState.recommendations.isNotEmpty()) {
+                            item {
+                                WatchRecommendationsHeader(
+                                    language = language,
+                                    horizontalPadding = 0.dp
                                 )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                            ) {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .weight(0.62f)
-                                        .fillMaxHeight(),
-                                    contentPadding = PaddingValues(bottom = 24.dp)
-                                ) {
-                                    item { movieInfoBlock(Modifier.padding(16.dp)) }
-                                    item { genresBlock(16.dp) }
-                                }
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(0.38f)
-                                        .fillMaxHeight()
-                                        .padding(start = 8.dp, end = 10.dp, top = 8.dp),
-                                    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                                    color = colors.bgSecondary
-                                ) {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        content = sidePanelContent
-                                    )
-                                }
+                            itemsIndexed(
+                                items = uiState.recommendations,
+                                key = { idx, rec -> "rec_${rec.slug}_$idx" }
+                            ) { _, rec ->
+                                CompactMovieRow(
+                                    movie = rec,
+                                    onClick = { onMovieClick(rec.slug) }
+                                )
                             }
                         }
                     }
-                } else {
-                    // Default 2-pane landscape: player + info left, elevated episodes + related right
-                    val useHingeSplit = windowState.isBook && windowState.hingeStartDp > 200f
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                    ) {
-                        val leftModifier = if (useHingeSplit) {
-                            Modifier.width(windowState.hingeStartDp.dp)
-                        } else {
-                            Modifier.weight(0.62f)
-                        }
-                        BoxWithConstraints(modifier = leftModifier.fillMaxHeight()) {
-                            val playerHeight = min(maxWidth * 9f / 16f, maxHeight * 0.62f)
+
+                    if (theaterMode) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            val playerHeight = min(maxWidth * 9f / 16f, maxHeight * 0.72f)
                             val playerWidth = playerHeight * 16f / 9f
                             Column(modifier = Modifier.fillMaxSize()) {
                                 Box(
@@ -1542,40 +1530,107 @@ fun WatchScreen(
                                         false
                                     )
                                 }
-                                LazyColumn(
+                                Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxWidth(),
-                                    contentPadding = PaddingValues(bottom = 24.dp)
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
                                 ) {
-                                    item { movieInfoBlock(Modifier.padding(16.dp)) }
-                                    item { genresBlock(16.dp) }
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .weight(0.65f)
+                                            .fillMaxHeight(),
+                                        contentPadding = PaddingValues(bottom = 24.dp)
+                                    ) {
+                                        item { movieInfoBlock(Modifier.padding(18.dp)) }
+                                        item { genresBlock(18.dp) }
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(0.35f)
+                                            .fillMaxHeight()
+                                            .padding(start = 6.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = colors.bgSecondary,
+                                        border = BorderStroke(0.5.dp, colors.borderSubtle)
+                                    ) {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            content = sidePanelContent
+                                        )
+                                    }
                                 }
                             }
                         }
-
-                        if (useHingeSplit && windowState.hingeWidthDp > 0f) {
-                            Spacer(modifier = Modifier.width(windowState.hingeWidthDp.dp))
-                        }
-
-                        val rightModifier = if (useHingeSplit) {
-                            Modifier.weight(1f)
-                        } else {
-                            Modifier.weight(0.38f)
-                        }
-                        Surface(
-                            modifier = rightModifier
-                                .fillMaxHeight()
-                                .padding(start = 8.dp, end = 10.dp, top = 8.dp),
-                            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                            color = colors.bgSecondary
+                    } else {
+                        val useHingeSplit = windowState.isBook && windowState.hingeStartDp > 200f
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
                         ) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                content = sidePanelContent
-                            )
+                            val leftModifier = if (useHingeSplit) {
+                                Modifier.width(windowState.hingeStartDp.dp)
+                            } else {
+                                Modifier.weight(0.65f)
+                            }
+                            BoxWithConstraints(modifier = leftModifier.fillMaxHeight()) {
+                                val playerHeight = min(maxWidth * 9f / 16f, maxHeight * 0.64f)
+                                val playerWidth = playerHeight * 16f / 9f
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(playerHeight)
+                                            .background(Color.Black),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        playerContent(
+                                            Modifier
+                                                .width(playerWidth)
+                                                .fillMaxHeight(),
+                                            false
+                                        )
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                        contentPadding = PaddingValues(bottom = 24.dp)
+                                    ) {
+                                        item { movieInfoBlock(Modifier.padding(18.dp)) }
+                                        item { genresBlock(18.dp) }
+                                    }
+                                }
+                            }
+
+                            if (useHingeSplit && windowState.hingeWidthDp > 0f) {
+                                Spacer(modifier = Modifier.width(windowState.hingeWidthDp.dp))
+                            }
+
+                            val rightModifier = if (useHingeSplit) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier.weight(0.35f)
+                            }
+                            Surface(
+                                modifier = rightModifier
+                                    .fillMaxHeight()
+                                    .padding(start = 6.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = colors.bgSecondary,
+                                border = BorderStroke(0.5.dp, colors.borderSubtle)
+                            ) {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    content = sidePanelContent
+                                )
+                            }
                         }
                     }
                 }
@@ -1583,7 +1638,6 @@ fun WatchScreen(
         }
 
         else -> {
-            // 4. Compact phones (< 600dp)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1611,13 +1665,13 @@ fun WatchScreen(
                     item { movieInfoBlock(Modifier.padding(16.dp)) }
                     if (movie != null && !movie.episodes.isNullOrEmpty()) {
                         item {
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             episodesBlock(16.dp)
                         }
                     }
                     if (uiState.recommendations.isNotEmpty()) {
                         item {
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(22.dp))
                             MovieRow(
                                 title = if (language == "vi") "Có thể bạn cũng thích" else "You May Also Like",
                                 movies = uiState.recommendations,
@@ -1627,7 +1681,7 @@ fun WatchScreen(
                     }
                     if (uiState.genres.isNotEmpty()) {
                         item {
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(22.dp))
                             genresBlock(16.dp)
                         }
                     }
@@ -1652,13 +1706,13 @@ private fun LazyGridScope.gridWatchDetailsItems(
     if (movie != null && !movie.episodes.isNullOrEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             episodesBlock(16.dp)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
     if (uiState.genres.isNotEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             genresBlock(16.dp)
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
     if (uiState.recommendations.isNotEmpty()) {
@@ -1688,92 +1742,127 @@ private fun LazyGridScope.gridWatchDetailsItems(
 }
 
 @Composable
-private fun WatchMovieInfoCard(
+fun WatchMovieInfoCard(
     movie: MovieDetail,
     isSaved: Boolean,
+    language: String = "vi",
     onToggleSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = KvTheme.colors
     var expandedDesc by remember(movie.slug) { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.bgSecondary)
-            .padding(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.bgSecondary,
+        border = BorderStroke(0.5.dp, colors.borderSubtle),
+        tonalElevation = 0.dp
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = movie.title,
                         color = colors.textPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 26.sp
+                        style = MaterialTheme.typography.headlineMedium
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!movie.originalTitle.isNullOrBlank() && movie.originalTitle != movie.title) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = movie.originalTitle,
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         movie.quality?.takeIf { it.isNotBlank() }?.let { quality ->
                             Box(
                                 modifier = Modifier
-                                    .background(colors.accent, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.bgTertiary)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
                                     text = quality,
-                                    color = colors.onAccent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = colors.textPrimary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
                         }
                         movie.year?.takeIf { it > 0 }?.let { year ->
                             Text(
                                 text = "$year",
-                                color = colors.textDim,
-                                fontSize = 13.sp
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall.tabular()
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(
-                            text = "98% Match",
-                            color = GreenMatch,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        movie.country?.takeIf { it.isNotBlank() }?.let { country ->
+                            Text(
+                                text = "• $country",
+                                color = colors.textMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                IconButton(onClick = onToggleSave) {
+                // Prominent single Save/Saved capsule button (>= 44dp)
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clip(CircleShape)
+                        .background(if (isSaved) colors.accentBg else colors.bgTertiary)
+                        .border(
+                            0.5.dp,
+                            if (isSaved) colors.accent else colors.borderSubtle,
+                            CircleShape
+                        )
+                        .appleHoverable(CircleShape)
+                        .clickable(role = Role.Button, onClick = onToggleSave)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Icon(
-                        imageVector = if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Save",
-                        tint = if (isSaved) colors.accent else colors.textPrimary,
-                        modifier = Modifier.size(24.dp)
+                        imageVector = if (isSaved) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = if (isSaved) "Saved" else "Save",
+                        tint = if (isSaved) colors.accentText else colors.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = when {
+                            isSaved && language == "vi" -> "Đã lưu"
+                            isSaved -> "Saved"
+                            language == "vi" -> "Lưu"
+                            else -> "Save"
+                        },
+                        color = if (isSaved) colors.accentText else colors.textPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontSize = 13.sp
                     )
                 }
             }
 
-            if (!movie.originalTitle.isNullOrBlank() && movie.originalTitle != movie.title) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = movie.originalTitle,
-                    color = colors.textDim,
-                    fontSize = 13.sp
-                )
-            }
-
             if (movie.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                val cleanDesc = remember(movie.description) { movie.description.stripHtml() }
                 Text(
-                    text = movie.description.stripHtml(),
+                    text = cleanDesc,
                     color = colors.textSecondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = if (expandedDesc) Int.MAX_VALUE else 4,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { expandedDesc = !expandedDesc }
@@ -1784,14 +1873,14 @@ private fun WatchMovieInfoCard(
 }
 
 @Composable
-private fun WatchEpisodesSection(
+fun WatchEpisodesSection(
     movie: MovieDetail,
     uiState: PlayerUiState,
+    language: String = "vi",
     onEpisodeClick: (com.kvnetflix.mobile.data.model.Episode) -> Unit,
     onServerChange: (String) -> Unit,
     horizontalPadding: Dp
 ) {
-    val colors = KvTheme.colors
     val episodes = movie.episodes ?: return
     val filteredCount = if (uiState.selectedServer.isNotEmpty()) {
         episodes.count { it.serverName == uiState.selectedServer }
@@ -1800,31 +1889,18 @@ private fun WatchEpisodesSection(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(18.dp)
-                    .background(colors.accent, RoundedCornerShape(2.dp))
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Episodes",
-                color = colors.textPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "$filteredCount total",
-                color = colors.textDim,
-                fontSize = 13.sp
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
+        AppleSectionHeader(
+            title = if (language == "vi") "Danh sách tập" else "Episodes",
+            subtitle = if (language == "vi") {
+                "$filteredCount tập"
+            } else if (filteredCount == 1) {
+                "1 episode"
+            } else {
+                "$filteredCount episodes"
+            },
+            horizontalPadding = horizontalPadding
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         EpisodeGrid(
             episodes = episodes,
             currentEpisode = uiState.currentEpisode,
@@ -1832,13 +1908,14 @@ private fun WatchEpisodesSection(
             servers = uiState.servers,
             selectedServer = uiState.selectedServer,
             onServerChange = onServerChange,
-            horizontalPadding = horizontalPadding
+            horizontalPadding = horizontalPadding,
+            language = language
         )
     }
 }
 
 @Composable
-private fun WatchGenresSection(
+fun WatchGenresSection(
     genres: List<Category>,
     language: String,
     onCategoryClick: (String) -> Unit,
@@ -1846,25 +1923,11 @@ private fun WatchGenresSection(
 ) {
     val colors = KvTheme.colors
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(18.dp)
-                    .background(colors.accent, RoundedCornerShape(2.dp))
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (language == "vi") "Thể loại" else "Categories",
-                color = colors.textPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+        AppleSectionHeader(
+            title = if (language == "vi") "Thể loại" else "Categories",
+            horizontalPadding = horizontalPadding
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1875,19 +1938,27 @@ private fun WatchGenresSection(
             genres.forEach { genre ->
                 val label = Constants.GENRES.find { it.id == genre.Slug }?.let {
                     if (language == "vi") it.vi else it.en
-                } ?: genre.Name
+                } ?: when (genre.Slug) {
+                    "hoat-hinh" -> if (language == "vi") "Hoạt Hình" else "Animation"
+                    "tv-shows" -> "TV Shows"
+                    else -> genre.Name
+                }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
+                        .heightIn(min = 44.dp)
+                        .clip(CircleShape)
                         .background(colors.bgSecondary)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp))
+                        .border(0.5.dp, colors.borderSubtle, CircleShape)
+                        .appleHoverable(CircleShape)
                         .clickable { onCategoryClick(genre.Slug) }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        color = colors.textSecondary,
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.labelLarge,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -1903,27 +1974,11 @@ private fun WatchRecommendationsHeader(
     horizontalPadding: Dp,
     modifier: Modifier = Modifier
 ) {
-    val colors = KvTheme.colors
-    Row(
+    AppleSectionHeader(
+        title = if (language == "vi") "Có thể bạn cũng thích" else "You May Also Like",
+        horizontalPadding = horizontalPadding,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .height(18.dp)
-                .background(colors.accent, RoundedCornerShape(2.dp))
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = if (language == "vi") "Có thể bạn cũng thích" else "You May Also Like",
-            color = colors.textPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
+    )
 }
 
 private fun formatPlaybackTime(ms: Long): String {

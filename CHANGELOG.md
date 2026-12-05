@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.8.0] - 2026-12-05
+### Added
+- **Apple HIG Adaptive Android Redesign (`v1.8.0`, `versionCode: 27`)**:
+  - **Adaptive Chrome Across Form Factors**: Floating Liquid Glass bottom pill tab bar with detached Search orb (`CompactPhone`), collapsible vertical rail (`CompactLandscape`), floating top glass tab bar (`FoldablePortrait` & `Tabletop`), and collapsible sidebar (`Tablet`, `Desktop`, & `FoldableBook`), plus `Ctrl/Meta+K` Search and `Ctrl/Meta+,` Settings desktop shortcuts.
+  - **Editorial Light & Obsidian Dark System**: Automatic system Dark (`Obsidian Cinema`) and Light (`Editorial Alabaster`) themes with transparent edge-to-edge bars, Apple HIG typography (`AppTypography`), `AppleGroupedSection`/`AppleSegmentedControl` inset grouped surfaces, and full-bleed `HeroCarousel` with status-bar luminance adaptation.
+  - **Redesigned Screens & Shimmering Skeletons**: Dedicated `SearchScreen` genre browser & instant results grid, revamped `MyListScreen` library/account/device management, `SettingsScreen` with Apple-styled external scraper provider sources (`Provider Sources` / `Nguồn phim ngoài`), `LoginScreen`/`RegisterScreen`/`DeviceScreens`, Clear Liquid Glass `WatchScreen` player HUD, and high-contrast Light/Dark shimmer skeleton loading.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.0` (`versionCode: 27`).
+
 ## [v9.3.7] - 2026-11-21
 ### Added
 - **Android Phone, Foldable & Tablet Adaptive UI (`v1.6.0`, `versionCode: 23`)**:
