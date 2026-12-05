@@ -161,7 +161,13 @@ fun SearchScreenContent(
                     text = if (language == "vi") "Tìm kiếm" else "Search",
                     color = colors.textPrimary,
                     style = MaterialTheme.typography.displayMedium,
-                    fontSize = if (windowState.isWide) 32.sp else 28.sp
+                    fontSize = if (windowState.isWide) 32.sp else 28.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
                 )
                 if (showInlineUtilities) {
                     TopUtilityCluster(

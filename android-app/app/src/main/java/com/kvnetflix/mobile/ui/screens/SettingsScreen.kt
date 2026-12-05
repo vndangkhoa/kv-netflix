@@ -278,7 +278,11 @@ fun SettingsScreenContent(
                         text = if (language == "vi") "Cài đặt" else "Settings",
                         color = colors.textPrimary,
                         style = MaterialTheme.typography.displayMedium,
-                        fontSize = if (windowState.isWide) 32.sp else 28.sp
+                        fontSize = if (windowState.isWide) 32.sp else 28.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 

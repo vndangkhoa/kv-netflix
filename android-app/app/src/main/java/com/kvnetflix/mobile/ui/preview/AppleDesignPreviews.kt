@@ -415,6 +415,21 @@ fun MoviesTabMobilePreview() {
     }
 }
 
+@Preview(name = "Movies Tab Narrow VI", widthDp = 340, heightDp = 800, showBackground = true)
+@Composable
+fun MoviesTabNarrowViPreview() {
+    PreviewAdaptiveShell(widthDp = 340, heightDp = 800, darkTheme = true, selectedTabIndex = 1) {
+        CategoryPageContent(
+            uiState = sampleHomeUiState,
+            category = "phim-le",
+            language = "vi",
+            isAuthenticated = true,
+            onMovieClick = {},
+            onSortChange = {}
+        )
+    }
+}
+
 @Preview(name = "Series Tab Tablet", widthDp = 1138, heightDp = 711, showBackground = true)
 @Composable
 fun SeriesTabTabletPreview() {

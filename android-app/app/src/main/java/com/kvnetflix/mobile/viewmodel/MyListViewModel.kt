@@ -3,6 +3,7 @@ package com.kvnetflix.mobile.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kvnetflix.mobile.data.api.ApiClient
 import com.kvnetflix.mobile.data.model.Movie
 import com.kvnetflix.mobile.data.repository.MovieRepository
 import com.kvnetflix.mobile.data.repository.UserDataRepository
@@ -20,10 +21,17 @@ data class MyListUiState(
 
 class MyListViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        private const val EXPLORE_CACHE_TTL_MS = 5 * 60 * 1000L
+    }
+
     private val userRepo = UserDataRepository(application)
     private val movieRepo = MovieRepository()
     private val _uiState = MutableStateFlow(MyListUiState())
     val uiState: StateFlow<MyListUiState> = _uiState
+
+    private var cachedServerUrl: String = ApiClient.baseUrl
+    private var exploreLoadedAtMs: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -39,11 +47,35 @@ class MyListViewModel(application: Application) : AndroidViewModel(application) 
         loadExplore()
     }
 
-    fun loadExplore() {
+    fun onServerUrlChanged(url: String) {
+        val normalized = if (url.endsWith("/")) url else "$url/"
+        if (normalized == cachedServerUrl) return
+        cachedServerUrl = normalized
+        exploreLoadedAtMs = 0L
+        _uiState.value = _uiState.value.copy(exploreMovies = emptyList(), isLoadingExplore = false)
+        loadExplore(forceRefresh = true)
+    }
+
+    fun loadExplore(forceRefresh: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val current = _uiState.value
+        if (!forceRefresh &&
+            ApiClient.baseUrl == cachedServerUrl &&
+            current.exploreMovies.isNotEmpty() &&
+            now - exploreLoadedAtMs < EXPLORE_CACHE_TTL_MS
+        ) {
+            return
+        }
+
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoadingExplore = true)
+            val showSpinner = current.exploreMovies.isEmpty()
+            if (showSpinner) {
+                _uiState.value = _uiState.value.copy(isLoadingExplore = true)
+            }
             try {
                 val movies = movieRepo.exploreMovies()
+                cachedServerUrl = ApiClient.baseUrl
+                exploreLoadedAtMs = System.currentTimeMillis()
                 _uiState.value = _uiState.value.copy(
                     exploreMovies = movies,
                     isLoadingExplore = false

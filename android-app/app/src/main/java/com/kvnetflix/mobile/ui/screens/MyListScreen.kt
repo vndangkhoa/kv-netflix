@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kvnetflix.mobile.data.model.Device
@@ -197,7 +198,13 @@ fun MyListScreenContent(
                     text = if (language == "vi") "Thư viện" else "Library",
                     color = colors.textPrimary,
                     style = MaterialTheme.typography.displayMedium,
-                    fontSize = if (windowState.isWide) 32.sp else 28.sp
+                    fontSize = if (windowState.isWide) 32.sp else 28.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
                 )
                 if (showInlineUtilities) {
                     TopUtilityCluster(

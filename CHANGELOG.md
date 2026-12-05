@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.8.1] - 2026-12-05
+### Fixed & Improved
+- **Non-Wrapping Tab Headers (`Phim Lẻ` / `Movies` / `Series` / `Search` / `Library` / `Settings`)**:
+  - Updated compact-phone `CategoryPageContent` to a 2-row Apple Large Title header so titles sit cleanly on one line with `TopUtilityCluster` on row 1 and the title count + sort pill on row 2; enforced single-line `TextOverflow.Ellipsis` across all top-level headers.
+- **0ms Tab Caching & Scroll Restoration**:
+  - Cached Home and per-category catalogs in `HomeViewModel` (5-minute TTL) and `Explore` in `MyListViewModel` (5-minute TTL), preserved scroll positions per tab (`Home`, `Movies`, `Series`, genres), and stopped redundant `Home` route pops in `MainActivity`.
+- **Faster Initial & Cold Category Loads**:
+  - Initialized `OkHttpClient` lazily after `ApiClient.init(context)` so the 25MB HTTP disk cache and `ConnectionPool(10)` / `Dispatcher` (`12` per-host, `32` total) are active; streamed `mainCategories` progressively onto Home and published category page 1 immediately while remaining pages load concurrently in the background.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.1` (`versionCode: 28`).
+
 ## [v1.8.0] - 2026-12-05
 ### Added
 - **Apple HIG Adaptive Android Redesign (`v1.8.0`, `versionCode: 27`)**:

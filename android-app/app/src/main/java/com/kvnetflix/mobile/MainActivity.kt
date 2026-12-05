@@ -154,6 +154,8 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         userRepo.serverUrl.collect { url ->
                             ApiClient.baseUrl = url
+                            homeViewModel.onServerUrlChanged(url)
+                            myListViewModel.onServerUrlChanged(url)
                         }
                     }
 
@@ -190,28 +192,46 @@ class MainActivity : ComponentActivity() {
                         (currentRoute.startsWith("home") && currentCategory == null)
                     val hasHeroMedia = isHomeHeroRoute &&
                         homeUiState.heroMovies.isNotEmpty() &&
-                        !homeUiState.isLoading &&
                         homeUiState.error == null
 
                     val onTabSelected: (String) -> Unit = { tab ->
                         when (tab) {
-                            "home" -> navController.navigate(Routes.HOME) {
-                                popUpTo(Routes.HOME) { inclusive = true }
-                            }
-                            "my-list" -> {
-                                myListViewModel.loadExplore()
-                                navController.navigate(Routes.MY_LIST) {
-                                    launchSingleTop = true
+                            "home" -> {
+                                if (currentRoute != Routes.HOME) {
+                                    navController.navigate(Routes.HOME) {
+                                        popUpTo(Routes.HOME) { inclusive = false }
+                                        launchSingleTop = true
+                                    }
                                 }
                             }
-                            "search" -> navController.navigate(Routes.SEARCH) {
-                                launchSingleTop = true
+                            "my-list" -> {
+                                myListViewModel.loadExplore(forceRefresh = false)
+                                if (currentRoute != Routes.MY_LIST) {
+                                    navController.navigate(Routes.MY_LIST) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
-                            "settings" -> navController.navigate(Routes.SETTINGS) {
-                                launchSingleTop = true
+                            "search" -> {
+                                if (currentRoute != Routes.SEARCH) {
+                                    navController.navigate(Routes.SEARCH) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
-                            else -> navController.navigate(Routes.homeRoute(tab)) {
-                                launchSingleTop = true
+                            "settings" -> {
+                                if (currentRoute != Routes.SETTINGS) {
+                                    navController.navigate(Routes.SETTINGS) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
+                            else -> {
+                                if (currentCategory != tab) {
+                                    navController.navigate(Routes.homeRoute(tab)) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             }
                         }
                     }

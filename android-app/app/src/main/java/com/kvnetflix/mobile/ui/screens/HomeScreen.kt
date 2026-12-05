@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,6 +110,8 @@ fun HomeScreen(
     onAuthClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val scrollKey = category ?: "home"
+    val initialScroll = remember(scrollKey) { viewModel.getScrollPosition(scrollKey) }
 
     LaunchedEffect(category) {
         viewModel.loadHome(category = category, userRepo = userRepo)
@@ -122,10 +126,13 @@ fun HomeScreen(
         onCategoryClick = onCategoryClick,
         onToggleMyList = { movie -> viewModel.toggleMyList(movie) },
         onSortChange = { option -> viewModel.setSortOption(option) },
-        onRetry = { viewModel.loadHome(category = category, userRepo = userRepo) },
+        onRetry = { viewModel.loadHome(category = category, userRepo = userRepo, forceRefresh = true) },
         onLanguageToggle = onLanguageToggle,
         onSettingsClick = onSettingsClick,
-        onAuthClick = onAuthClick
+        onAuthClick = onAuthClick,
+        initialScrollIndex = initialScroll.first,
+        initialScrollOffset = initialScroll.second,
+        onSaveScroll = { idx, off -> viewModel.saveScrollPosition(scrollKey, idx, off) }
     )
 }
 
@@ -142,15 +149,40 @@ fun HomeScreenContent(
     onRetry: () -> Unit,
     onLanguageToggle: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onAuthClick: () -> Unit = {}
+    onAuthClick: () -> Unit = {},
+    initialScrollIndex: Int = 0,
+    initialScrollOffset: Int = 0,
+    onSaveScroll: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val colors = KvTheme.colors
+    val moviesForCategory = if (category != null) {
+        uiState.cachedCategories[category]
+            ?: if (uiState.currentCategory == category || uiState.currentCategory == null) {
+                uiState.allCategoryMovies
+            } else {
+                emptyList()
+            }
+    } else {
+        emptyList()
+    }
+    val isHomeLoading = category == null &&
+        uiState.isLoading &&
+        uiState.heroMovies.isEmpty() &&
+        uiState.categoryMovies.isEmpty()
+    val isCategoryLoading = category != null &&
+        moviesForCategory.isEmpty() &&
+        (category in uiState.loadingCategories || (uiState.isLoading && uiState.currentCategory == category))
+    val activeError = if (category != null) {
+        if (moviesForCategory.isEmpty()) uiState.categoryErrors[category] ?: uiState.error else null
+    } else {
+        if (uiState.heroMovies.isEmpty() && uiState.categoryMovies.isEmpty()) uiState.error else null
+    }
 
     when {
-        uiState.isLoading -> {
+        isHomeLoading || isCategoryLoading -> {
             HomeSkeletonLoading(isCategory = category != null)
         }
-        uiState.error != null -> {
+        activeError != null -> {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -169,7 +201,7 @@ fun HomeScreenContent(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = uiState.error ?: if (language == "vi") "Không thể tải nội dung" else "Failed to load content",
+                        text = activeError,
                         color = colors.textPrimary,
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center
@@ -202,7 +234,10 @@ fun HomeScreenContent(
                 onSortChange = onSortChange,
                 onLanguageToggle = onLanguageToggle,
                 onSettingsClick = onSettingsClick,
-                onAuthClick = onAuthClick
+                onAuthClick = onAuthClick,
+                initialScrollIndex = initialScrollIndex,
+                initialScrollOffset = initialScrollOffset,
+                onSaveScroll = onSaveScroll
             )
         }
         else -> {
@@ -211,7 +246,10 @@ fun HomeScreenContent(
                 language = language,
                 onMovieClick = onMovieClick,
                 onCategoryClick = onCategoryClick,
-                onToggleMyList = onToggleMyList
+                onToggleMyList = onToggleMyList,
+                initialScrollIndex = initialScrollIndex,
+                initialScrollOffset = initialScrollOffset,
+                onSaveScroll = onSaveScroll
             )
         }
     }
@@ -223,7 +261,10 @@ fun HomePageContent(
     language: String,
     onMovieClick: (String) -> Unit,
     onCategoryClick: (String) -> Unit,
-    onToggleMyList: (Movie) -> Unit
+    onToggleMyList: (Movie) -> Unit,
+    initialScrollIndex: Int = 0,
+    initialScrollOffset: Int = 0,
+    onSaveScroll: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val windowState = LocalWindowState.current
     val chromePadding = LocalChromePadding.current
@@ -231,7 +272,15 @@ fun HomePageContent(
     val savedSlugs = remember(uiState.myListMovies) {
         uiState.myListMovies.map { it.slug }.toSet()
     }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialScrollIndex,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset
+    )
+    DisposableEffect(listState) {
+        onDispose {
+            onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
     val hasHero = uiState.heroMovies.isNotEmpty()
     val isHeroUnderStatusBar by remember(hasHero) {
         derivedStateOf {
@@ -338,7 +387,10 @@ fun CategoryPageContent(
     onSortChange: (SortOption) -> Unit,
     onLanguageToggle: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onAuthClick: () -> Unit = {}
+    onAuthClick: () -> Unit = {},
+    initialScrollIndex: Int = 0,
+    initialScrollOffset: Int = 0,
+    onSaveScroll: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val colors = KvTheme.colors
     val windowState = LocalWindowState.current
@@ -350,6 +402,23 @@ fun CategoryPageContent(
     val showRank = category == "phim-le" || category == "phim-bo"
     val showInlineUtilities = windowState.navigationChromeMode == NavigationChromeMode.FloatingBottomTabBar ||
         windowState.navigationChromeMode == NavigationChromeMode.VerticalRail
+    val categoryMoviesList = uiState.cachedCategories[category]
+        ?: if (uiState.currentCategory == category || uiState.currentCategory == null) {
+            uiState.allCategoryMovies
+        } else {
+            emptyList()
+        }
+    val isLoadingGrid = categoryMoviesList.isEmpty() &&
+        (uiState.isLoadingAll || category in uiState.loadingCategories)
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = initialScrollIndex,
+        initialFirstVisibleItemScrollOffset = initialScrollOffset
+    )
+    DisposableEffect(gridState, category) {
+        onDispose {
+            onSaveScroll(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+        }
+    }
 
     CenteredContent(maxWidth = MaxGridContentWidthDp.dp) {
         Column(
@@ -357,108 +426,102 @@ fun CategoryPageContent(
                 .fillMaxSize()
                 .padding(top = chromePadding.top)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPad, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = categoryLabel,
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.displayMedium,
-                        fontSize = if (windowState.isWide) 32.sp else 28.sp
-                    )
-                    if (uiState.allCategoryMovies.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(2.dp))
+            val sortPill: @Composable () -> Unit = {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = if (showInlineUtilities) 38.dp else 44.dp)
+                            .clip(CircleShape)
+                            .background(colors.bgSecondary)
+                            .border(0.5.dp, colors.borderSubtle, CircleShape)
+                            .appleHoverable(CircleShape)
+                            .clickable { showSortMenu = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = null,
+                            tint = colors.accentText,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = if (language == "vi") {
-                                "${uiState.allCategoryMovies.size} tựa phim"
-                            } else {
-                                "${uiState.allCategoryMovies.size} titles"
+                            text = uiState.sortOption.let {
+                                if (language == "vi") it.labelVi else it.labelEn
                             },
-                            color = colors.textMuted,
-                            style = MaterialTheme.typography.bodySmall.tabular()
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = null,
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .clip(CircleShape)
-                                .background(colors.bgSecondary)
-                                .border(0.5.dp, colors.borderSubtle, CircleShape)
-                                .appleHoverable(CircleShape)
-                                .clickable { showSortMenu = true }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                contentDescription = null,
-                                tint = colors.accentText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = uiState.sortOption.let {
-                                    if (language == "vi") it.labelVi else it.labelEn
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = colors.bgElevated
+                    ) {
+                        SortOption.entries.forEach { option ->
+                            val active = option == uiState.sortOption
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (language == "vi") option.labelVi else option.labelEn,
+                                        color = if (active) colors.accentText else colors.textPrimary,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                    )
                                 },
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontSize = 13.sp
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowDropDown,
-                                contentDescription = null,
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false },
-                            containerColor = colors.bgElevated
-                        ) {
-                            SortOption.entries.forEach { option ->
-                                val active = option == uiState.sortOption
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (language == "vi") option.labelVi else option.labelEn,
-                                            color = if (active) colors.accentText else colors.textPrimary,
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                trailingIcon = if (active) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = colors.accentText,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                    },
-                                    trailingIcon = if (active) {
-                                        {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = colors.accentText,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        onSortChange(option)
-                                        showSortMenu = false
                                     }
-                                )
-                            }
+                                } else null,
+                                onClick = {
+                                    onSortChange(option)
+                                    showSortMenu = false
+                                }
+                            )
                         }
                     }
+                }
+            }
 
-                    if (showInlineUtilities) {
+            if (showInlineUtilities) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = categoryLabel,
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.displayMedium,
+                            fontSize = 28.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
                         TopUtilityCluster(
                             isAuthenticated = isAuthenticated,
                             language = language,
@@ -468,10 +531,70 @@ fun CategoryPageContent(
                             onAuthClick = onAuthClick
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (categoryMoviesList.isNotEmpty()) {
+                                if (language == "vi") {
+                                    "${categoryMoviesList.size} tựa phim"
+                                } else {
+                                    "${categoryMoviesList.size} titles"
+                                }
+                            } else {
+                                ""
+                            },
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            maxLines = 1
+                        )
+                        sortPill()
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPad, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = categoryLabel,
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.displayMedium,
+                            fontSize = if (windowState.isWide) 32.sp else 28.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (categoryMoviesList.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (language == "vi") {
+                                    "${categoryMoviesList.size} tựa phim"
+                                } else {
+                                    "${categoryMoviesList.size} titles"
+                                },
+                                color = colors.textMuted,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    sortPill()
                 }
             }
 
-            if (uiState.isLoadingAll) {
+            if (isLoadingGrid) {
                 CategorySkeletonGrid(
                     horizontalPad = horizontalPad,
                     bottomPadding = chromePadding.bottom + 24.dp
@@ -479,6 +602,7 @@ fun CategoryPageContent(
             } else {
                 LazyVerticalGrid(
                     columns = rememberPosterGridCells(),
+                    state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = horizontalPad,
@@ -490,7 +614,7 @@ fun CategoryPageContent(
                     verticalArrangement = Arrangement.spacedBy(gridVerticalSpacing())
                 ) {
                     itemsIndexed(
-                        items = uiState.allCategoryMovies,
+                        items = categoryMoviesList,
                         key = { _, movie -> movie.slug }
                     ) { index, movie ->
                         MovieCard(
@@ -880,9 +1004,9 @@ private fun getCategoryLabel(slug: String, lang: String): String {
     Constants.CATEGORIES.find { it.id == slug }?.let { cat ->
         return if (lang == "vi") {
             when (cat.nameKey) {
-                "movies" -> "Phim lẻ"
-                "series" -> "Phim bộ"
-                "animation" -> "Hoạt hình"
+                "movies" -> "Phim Lẻ"
+                "series" -> "Phim Bộ"
+                "animation" -> "Hoạt Hình"
                 else -> "TV Shows"
             }
         } else {
