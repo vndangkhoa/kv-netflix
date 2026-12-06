@@ -5,6 +5,8 @@ import com.kvnetflix.mobile.BuildConfig
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -17,9 +19,12 @@ object ApiClient {
     private var appContext: Context? = null
 
     fun init(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            synchronized(this) { _api = null }
+        synchronized(this) {
+            if (appContext == null) {
+                appContext = context.applicationContext
+                _okHttpClient = null
+                _api = null
+            }
         }
     }
 
@@ -28,9 +33,12 @@ object ApiClient {
     var baseUrl: String
         get() = _baseUrl
         set(value) {
-            _baseUrl = if (value.endsWith("/")) value else "$value/"
+            val normalized = if (value.endsWith("/")) value else "$value/"
             synchronized(this) {
-                _api = null
+                if (_baseUrl != normalized) {
+                    _baseUrl = normalized
+                    _api = null
+                }
             }
         }
 
@@ -38,9 +46,11 @@ object ApiClient {
     var authToken: String?
         get() = _authToken
         set(value) {
-            _authToken = value
             synchronized(this) {
-                _api = null
+                if (_authToken != value) {
+                    _authToken = value
+                    _api = null
+                }
             }
         }
 
@@ -63,25 +73,41 @@ object ApiClient {
         chain.proceed(requestBuilder.build())
     }
 
-    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .apply {
-            appContext?.let {
-                cache(Cache(it.cacheDir.resolve("http_cache"), 20L * 1024 * 1024))
-            }
-        }
-        .addInterceptor(authInterceptor)
-        .apply {
-            if (BuildConfig.DEBUG) {
-                addInterceptor(
-                    HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BASIC
+    @Volatile
+    private var _okHttpClient: OkHttpClient? = null
+
+    private fun getOkHttpClient(): OkHttpClient {
+        _okHttpClient?.let { return it }
+        return synchronized(this) {
+            _okHttpClient ?: OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+                .dispatcher(
+                    Dispatcher().apply {
+                        maxRequests = 32
+                        maxRequestsPerHost = 12
                     }
                 )
-            }
+                .apply {
+                    appContext?.let {
+                        cache(Cache(it.cacheDir.resolve("http_cache"), 25L * 1024 * 1024))
+                    }
+                }
+                .addInterceptor(authInterceptor)
+                .apply {
+                    if (BuildConfig.DEBUG) {
+                        addInterceptor(
+                            HttpLoggingInterceptor().apply {
+                                level = HttpLoggingInterceptor.Level.BASIC
+                            }
+                        )
+                    }
+                }
+                .build()
+                .also { _okHttpClient = it }
         }
-        .build()
+    }
 
     private var _api: StreamFlowApi? = null
 
@@ -91,7 +117,7 @@ object ApiClient {
                 if (_api == null) {
                     _api = Retrofit.Builder()
                         .baseUrl(_baseUrl)
-                        .client(okHttpClient)
+                        .client(getOkHttpClient())
                         .addConverterFactory(MoshiConverterFactory.create(moshi))
                         .build()
                         .create(StreamFlowApi::class.java)

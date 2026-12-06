@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kvnetflix.mobile.data.model.Episode
 import com.kvnetflix.mobile.ui.theme.KvTheme
+import com.kvnetflix.mobile.ui.theme.tabular
 
 @Composable
 fun EpisodeGrid(
@@ -41,6 +45,7 @@ fun EpisodeGrid(
     selectedServer: String = "",
     onServerChange: (String) -> Unit = {},
     horizontalPadding: Dp = 16.dp,
+    language: String = "vi",
     modifier: Modifier = Modifier
 ) {
     val colors = KvTheme.colors
@@ -52,63 +57,79 @@ fun EpisodeGrid(
         episodes
     }
 
-    val displayEpisodes = if (showAll) filteredEpisodes else filteredEpisodes.take(20)
+    val displayEpisodes = if (showAll) filteredEpisodes else filteredEpisodes.take(24)
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (servers.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                servers.forEach { server ->
-                    val isActive = server == selectedServer
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .then(
-                                if (isActive) {
-                                    Modifier.background(colors.accent)
-                                } else {
-                                    Modifier
-                                        .background(colors.bgTertiary)
-                                        .border(1.dp, colors.borderPrimary, RoundedCornerShape(16.dp))
-                                }
+            val normalizedServerLabels = remember(servers) {
+                servers.map { it.replace(Regex("\\s+"), " ").trim() }
+            }
+            if (servers.size <= 3) {
+                val activeIdx = servers.indexOf(selectedServer).coerceAtLeast(0)
+                Box(modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp)) {
+                    AppleSegmentedControl(
+                        options = normalizedServerLabels,
+                        selectedIndex = activeIdx,
+                        onSelected = { idx -> onServerChange(servers[idx]) }
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    servers.forEachIndexed { idx, server ->
+                        val isActive = server == selectedServer
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isActive) {
+                                        Modifier.background(colors.accent)
+                                    } else {
+                                        Modifier
+                                            .background(colors.bgTertiary)
+                                            .border(0.5.dp, colors.borderSubtle, CircleShape)
+                                    }
+                                )
+                                .appleHoverable(CircleShape)
+                                .clickable { onServerChange(server) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = normalizedServerLabels[idx],
+                                color = if (isActive) colors.onAccent else colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
                             )
-                            .clickable { onServerChange(server) }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = server,
-                            color = if (isActive) colors.onAccent else colors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-                        )
+                        }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Non-lazy chunked rows so EpisodeGrid embeds safely inside LazyColumn / LazyVerticalGrid.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
         ) {
-            val cols = ((maxWidth.value + 6f) / 62f).toInt().coerceIn(4, 12)
+            val cols = ((maxWidth.value + 8f) / 68f).toInt().coerceIn(4, 12)
             val rows = displayEpisodes.chunked(cols)
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rows.forEach { rowEpisodes ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         rowEpisodes.forEach { episode ->
                             val isActive = episode.number == currentEpisode
@@ -125,35 +146,34 @@ fun EpisodeGrid(
                                 "${episode.number}"
                             }
 
+                            val pillShape = RoundedCornerShape(12.dp)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(pillShape)
                                     .then(
                                         if (isActive) {
                                             Modifier.background(colors.accent)
                                         } else {
                                             Modifier
-                                                .background(colors.bgTertiary)
-                                                .border(
-                                                    1.dp,
-                                                    colors.borderPrimary,
-                                                    RoundedCornerShape(8.dp)
-                                                )
+                                                .background(colors.bgSecondary)
+                                                .border(0.5.dp, colors.borderSubtle, pillShape)
                                         }
                                     )
+                                    .appleHoverable(pillShape)
                                     .clickable { onEpisodeClick(episode) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     color = if (isActive) colors.onAccent else colors.textPrimary,
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
                                     fontSize = 14.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp)
                                 )
                             }
                         }
@@ -167,16 +187,28 @@ fun EpisodeGrid(
             }
         }
 
-        if (filteredEpisodes.size > 20) {
-            Text(
-                text = if (showAll) "Show Less" else "Show All (${filteredEpisodes.size})",
-                color = colors.accent,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+        if (filteredEpisodes.size > 24) {
+            Box(
                 modifier = Modifier
+                    .padding(horizontal = horizontalPadding, vertical = 6.dp)
+                    .heightIn(min = 44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .appleHoverable(RoundedCornerShape(12.dp))
                     .clickable { showAll = !showAll }
-                    .padding(horizontal = horizontalPadding, vertical = 10.dp)
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = if (showAll) {
+                        if (language == "vi") "Thu gọn" else "Show Less"
+                    } else {
+                        if (language == "vi") "Xem tất cả (${filteredEpisodes.size})" else "Show All (${filteredEpisodes.size})"
+                    },
+                    color = colors.accentText,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }

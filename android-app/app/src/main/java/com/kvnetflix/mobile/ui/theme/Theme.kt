@@ -22,11 +22,18 @@ data class AppColors(
     val bgSecondary: Color,
     val bgTertiary: Color,
     val bgElevated: Color,
+    val bgGrouped: Color,
+    val glassSurface: Color,
+    val glassSurfaceClear: Color,
+    val glassBorder: Color,
+    val glassHighlight: Color,
+    val separator: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
     val textDim: Color,
     val accent: Color,
+    val accentText: Color,
     val onAccent: Color,
     val accentHover: Color,
     val accentBg: Color,
@@ -34,30 +41,17 @@ data class AppColors(
     val borderPrimary: Color,
     val borderSubtle: Color,
     val cardBackground: Color,
+    val semanticGreen: Color,
+    val semanticRed: Color,
+    val semanticBlue: Color,
+    val semanticOrange: Color,
+    val semanticIndigo: Color,
+    val hoverOverlay: Color,
+    val scrim: Color,
     val isDark: Boolean
 )
 
-val LocalAppColors = staticCompositionLocalOf {
-    AppColors(
-        bgPrimary = DarkBg,
-        bgSecondary = DarkSecondary,
-        bgTertiary = DarkTertiary,
-        bgElevated = DarkElevated,
-        textPrimary = TextWhite,
-        textSecondary = TextLightGray,
-        textMuted = TextGray,
-        textDim = TextDimGray,
-        accent = KvYellow,
-        onAccent = KvOnAccent,
-        accentHover = KvYellowHover,
-        accentBg = KvYellowBg,
-        accentBgHover = KvYellowBg,
-        borderPrimary = BorderLight,
-        borderSubtle = BorderSubtle,
-        cardBackground = DarkSecondary,
-        isDark = true
-    )
-}
+val LocalAppColors = staticCompositionLocalOf { appColors(isDark = true) }
 
 object KvTheme {
     val colors: AppColors
@@ -69,48 +63,76 @@ object KvTheme {
 fun appColors(isDark: Boolean): AppColors {
     return if (isDark) {
         AppColors(
-            bgPrimary = DarkBg,
-            bgSecondary = DarkSecondary,
-            bgTertiary = DarkTertiary,
-            bgElevated = DarkElevated,
-            textPrimary = TextWhite,
-            textSecondary = TextLightGray,
-            textMuted = TextGray,
-            textDim = TextDimGray,
-            accent = KvYellow,
+            bgPrimary = DarkBgPrimary,
+            bgSecondary = DarkBgSecondary,
+            bgTertiary = DarkBgTertiary,
+            bgElevated = DarkBgElevated,
+            bgGrouped = DarkBgGrouped,
+            glassSurface = DarkGlassSurface,
+            glassSurfaceClear = DarkGlassSurfaceClear,
+            glassBorder = DarkGlassBorder,
+            glassHighlight = DarkGlassHighlight,
+            separator = DarkSeparator,
+            textPrimary = DarkTextPrimary,
+            textSecondary = DarkTextSecondary,
+            textMuted = DarkTextMuted,
+            textDim = DarkTextMuted,
+            accent = KvGold,
+            accentText = KvGold,
             onAccent = KvOnAccent,
-            accentHover = KvYellowHover,
-            accentBg = KvYellowBg,
-            accentBgHover = KvYellowBg,
-            borderPrimary = BorderLight,
-            borderSubtle = BorderSubtle,
-            cardBackground = DarkSecondary,
+            accentHover = KvGoldHover,
+            accentBg = KvGoldBgDark,
+            accentBgHover = KvGoldBgDark,
+            borderPrimary = DarkGlassBorder,
+            borderSubtle = DarkSeparator,
+            cardBackground = DarkBgSecondary,
+            semanticGreen = DarkGreen,
+            semanticRed = DarkRed,
+            semanticBlue = DarkBlue,
+            semanticOrange = DarkOrange,
+            semanticIndigo = DarkIndigo,
+            hoverOverlay = DarkHoverOverlay,
+            scrim = DarkScrim,
             isDark = true
         )
     } else {
         AppColors(
-            bgPrimary = LightBg,
-            bgSecondary = LightSecondary,
-            bgTertiary = LightTertiary,
-            bgElevated = LightElevated,
-            textPrimary = TextDark,
-            textSecondary = TextDarkSecondary,
-            textMuted = TextGray,
-            textDim = TextDimGray,
-            accent = KvYellow,
+            bgPrimary = LightBgPrimary,
+            bgSecondary = LightBgSecondary,
+            bgTertiary = LightBgTertiary,
+            bgElevated = LightBgElevated,
+            bgGrouped = LightBgGrouped,
+            glassSurface = LightGlassSurface,
+            glassSurfaceClear = LightGlassSurfaceClear,
+            glassBorder = LightGlassBorder,
+            glassHighlight = LightGlassHighlight,
+            separator = LightSeparator,
+            textPrimary = LightTextPrimary,
+            textSecondary = LightTextSecondary,
+            textMuted = LightTextMuted,
+            textDim = LightTextMuted,
+            accent = KvGold,
+            accentText = KvGoldLightText,
             onAccent = KvOnAccent,
-            accentHover = KvYellowHover,
-            accentBg = KvYellowBg,
-            accentBgHover = KvYellowBg,
-            borderPrimary = BorderDark,
-            borderSubtle = BorderDark,
-            cardBackground = LightSecondary,
+            accentHover = KvGoldHover,
+            accentBg = KvGoldBgLight,
+            accentBgHover = KvGoldBgLight,
+            borderPrimary = LightGlassBorder,
+            borderSubtle = LightSeparator,
+            cardBackground = LightBgSecondary,
+            semanticGreen = LightGreen,
+            semanticRed = LightRed,
+            semanticBlue = LightBlue,
+            semanticOrange = LightOrange,
+            semanticIndigo = LightIndigo,
+            hoverOverlay = LightHoverOverlay,
+            scrim = LightScrim,
             isDark = false
         )
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
@@ -127,7 +149,7 @@ fun KvTheme(
             primary = colors.accent,
             onPrimary = colors.onAccent,
             primaryContainer = colors.accentBg,
-            onPrimaryContainer = colors.accent,
+            onPrimaryContainer = colors.accentText,
             secondary = colors.accent,
             onSecondary = colors.onAccent,
             background = colors.bgPrimary,
@@ -136,16 +158,17 @@ fun KvTheme(
             onSurface = colors.textPrimary,
             surfaceVariant = colors.bgTertiary,
             onSurfaceVariant = colors.textSecondary,
-            error = Color(0xFFCF6679),
-            onError = Color.Black,
-            outline = colors.borderPrimary
+            error = colors.semanticRed,
+            onError = Color.White,
+            outline = colors.borderPrimary,
+            outlineVariant = colors.separator
         )
     } else {
         lightColorScheme(
             primary = colors.accent,
             onPrimary = colors.onAccent,
             primaryContainer = colors.accentBg,
-            onPrimaryContainer = colors.accent,
+            onPrimaryContainer = colors.accentText,
             secondary = colors.accent,
             onSecondary = colors.onAccent,
             background = colors.bgPrimary,
@@ -154,9 +177,10 @@ fun KvTheme(
             onSurface = colors.textPrimary,
             surfaceVariant = colors.bgTertiary,
             onSurfaceVariant = colors.textSecondary,
-            error = Color(0xFFB3261E),
+            error = colors.semanticRed,
             onError = Color.White,
-            outline = colors.borderPrimary
+            outline = colors.borderPrimary,
+            outlineVariant = colors.separator
         )
     }
 
@@ -166,8 +190,12 @@ fun KvTheme(
             val window = view.context.findActivity()?.window
             if (window != null) {
                 @Suppress("DEPRECATION")
-                window.statusBarColor = colors.bgPrimary.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                window.statusBarColor = Color.Transparent.toArgb()
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = Color.Transparent.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
             onDispose {}
         }

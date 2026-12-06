@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,8 +44,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.kvnetflix.mobile.data.api.ApiClient
 import com.kvnetflix.mobile.data.model.Movie
-import com.kvnetflix.mobile.ui.theme.GreenMatch
 import com.kvnetflix.mobile.ui.theme.KvTheme
+import com.kvnetflix.mobile.ui.theme.tabular
 
 private fun isUsableCompactImageUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
@@ -60,7 +61,7 @@ fun CompactMovieRow(
     thumbnailWidth: Dp? = null
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val thumbWidth = thumbnailWidth ?: (maxWidth * 0.42f).coerceIn(112.dp, 136.dp)
+        val thumbWidth = thumbnailWidth ?: (maxWidth * 0.42f).coerceIn(112.dp, 144.dp)
         CompactMovieRowContent(
             movie = movie,
             onClick = onClick,
@@ -91,24 +92,24 @@ private fun CompactMovieRowContent(
     var fallbackStage by remember(movie.slug, primaryProxyUrl) { mutableIntStateOf(0) }
     var isFailed by remember(movie.slug, primaryProxyUrl) { mutableStateOf(initialRawUrl.isBlank()) }
 
-    val shape = RoundedCornerShape(8.dp)
+    val thumbShape = RoundedCornerShape(10.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .appleHoverable(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .width(thumbnailWidth)
                 .aspectRatio(16f / 9f)
-                .clip(shape)
+                .clip(thumbShape)
                 .background(colors.bgTertiary)
-                .border(1.dp, colors.borderSubtle, shape)
+                .border(0.5.dp, colors.borderSubtle, thumbShape)
         ) {
             if (!isFailed && currentUrl.isNotBlank()) {
                 AsyncImage(
@@ -160,16 +161,17 @@ private fun CompactMovieRowContent(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF262833), Color(0xFF16181F))
+                                if (colors.isDark) listOf(Color(0xFF262629), Color(0xFF161618))
+                                else listOf(Color(0xFFE5E5EA), Color(0xFFD1D1D6))
                             )
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Movie,
+                        imageVector = Icons.Rounded.Movie,
                         contentDescription = null,
-                        tint = colors.accent.copy(alpha = 0.8f),
-                        modifier = Modifier.size(24.dp)
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -178,15 +180,16 @@ private fun CompactMovieRowContent(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .background(colors.accent, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = movie.quality,
-                        color = colors.onAccent,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                 }
@@ -197,61 +200,46 @@ private fun CompactMovieRowContent(
             Text(
                 text = movie.title,
                 color = colors.textPrimary,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.titleSmall,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 17.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            val subMeta = buildString {
-                val orig = movie.originalTitle?.takeIf { it.isNotBlank() && it != movie.title }
-                if (orig != null) {
-                    append(orig)
-                } else {
-                    movie.year?.takeIf { it > 0 }?.let { append(it) }
-                    if (movie.category.isNotBlank()) {
-                        if (isNotEmpty()) append(" • ")
-                        append(movie.category)
-                    }
-                }
-            }
-            if (subMeta.isNotBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
+            val orig = movie.originalTitle?.takeIf { it.isNotBlank() && it != movie.title }
+            if (orig != null) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = subMeta,
+                    text = orig,
                     color = colors.textMuted,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "98% Match",
-                    color = GreenMatch,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                movie.year?.takeIf { it > 0 }?.let { year ->
-                    Box(
-                        modifier = Modifier
-                            .background(colors.bgTertiary, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "$year",
-                            color = colors.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+            val formattedCategory = formatMovieCategoryLabel(
+                raw = movie.category,
+                omitGenericMovies = movie.year != null && movie.year > 0
+            )
+            val meta = buildString {
+                movie.year?.takeIf { it > 0 }?.let { append(it) }
+                if (formattedCategory.isNotBlank()) {
+                    if (isNotEmpty()) append(" • ")
+                    append(formattedCategory)
                 }
+            }
+            if (meta.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = meta,
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

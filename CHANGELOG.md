@@ -26,6 +26,28 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Bumped Docker container image tag and SPK package version to `1.0.0-41` (standalone SPK `1.0.0-0006`).
 
+## [v1.8.1] - 2026-12-05
+### Fixed & Improved
+- **Non-Wrapping Tab Headers (`Phim Lẻ` / `Movies` / `Series` / `Search` / `Library` / `Settings`)**:
+  - Updated compact-phone `CategoryPageContent` to a 2-row Apple Large Title header so titles sit cleanly on one line with `TopUtilityCluster` on row 1 and the title count + sort pill on row 2; enforced single-line `TextOverflow.Ellipsis` across all top-level headers.
+- **0ms Tab Caching & Scroll Restoration**:
+  - Cached Home and per-category catalogs in `HomeViewModel` (5-minute TTL) and `Explore` in `MyListViewModel` (5-minute TTL), preserved scroll positions per tab (`Home`, `Movies`, `Series`, genres), and stopped redundant `Home` route pops in `MainActivity`.
+- **Faster Initial & Cold Category Loads**:
+  - Initialized `OkHttpClient` lazily after `ApiClient.init(context)` so the 25MB HTTP disk cache and `ConnectionPool(10)` / `Dispatcher` (`12` per-host, `32` total) are active; streamed `mainCategories` progressively onto Home and published category page 1 immediately while remaining pages load concurrently in the background.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.1` (`versionCode: 28`).
+
+## [v1.8.0] - 2026-12-05
+### Added
+- **Apple HIG Adaptive Android Redesign (`v1.8.0`, `versionCode: 27`)**:
+  - **Adaptive Chrome Across Form Factors**: Floating Liquid Glass bottom pill tab bar with detached Search orb (`CompactPhone`), collapsible vertical rail (`CompactLandscape`), floating top glass tab bar (`FoldablePortrait` & `Tabletop`), and collapsible sidebar (`Tablet`, `Desktop`, & `FoldableBook`), plus `Ctrl/Meta+K` Search and `Ctrl/Meta+,` Settings desktop shortcuts.
+  - **Editorial Light & Obsidian Dark System**: Automatic system Dark (`Obsidian Cinema`) and Light (`Editorial Alabaster`) themes with transparent edge-to-edge bars, Apple HIG typography (`AppTypography`), `AppleGroupedSection`/`AppleSegmentedControl` inset grouped surfaces, and full-bleed `HeroCarousel` with status-bar luminance adaptation.
+  - **Redesigned Screens & Shimmering Skeletons**: Dedicated `SearchScreen` genre browser & instant results grid, revamped `MyListScreen` library/account/device management, `SettingsScreen` with Apple-styled external scraper provider sources (`Provider Sources` / `Nguồn phim ngoài`), `LoginScreen`/`RegisterScreen`/`DeviceScreens`, Clear Liquid Glass `WatchScreen` player HUD, and high-contrast Light/Dark shimmer skeleton loading.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.0` (`versionCode: 27`).
+
 ## [v9.3.7] - 2026-11-21
 ### Added
 - **Android Phone, Foldable & Tablet Adaptive UI (`v1.6.0`, `versionCode: 23`)**:

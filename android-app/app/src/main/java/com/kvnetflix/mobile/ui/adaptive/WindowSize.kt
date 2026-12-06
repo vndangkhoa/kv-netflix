@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import kotlinx.coroutines.CancellationException
@@ -21,7 +23,7 @@ import kotlinx.coroutines.CancellationException
 /**
  * Material window width classes (Compact < 600dp, Medium 600-839dp, Expanded >= 840dp).
  * Layouts key off the *window* width, not the device type, so foldables
- * (fold/unfold), split-screen and tablets all re-lay out live.
+ * (fold/unfold), split-screen, tablets, and desktop windows all re-lay out live.
  */
 enum class WidthClass {
     Compact, Medium, Expanded;
@@ -40,6 +42,30 @@ enum class WidthClass {
 
 enum class FoldPosture { Flat, Tabletop, Book }
 
+enum class DeviceFormFactor {
+    CompactPhone,
+    CompactLandscape,
+    FoldablePortrait,
+    FoldableBook,
+    Tabletop,
+    Tablet,
+    Desktop
+}
+
+enum class NavigationChromeMode {
+    FloatingBottomTabBar,
+    VerticalRail,
+    TopTabBarWithSidebarToggle,
+    CollapsibleSidebar
+}
+
+data class ChromePadding(
+    val top: Dp = 0.dp,
+    val bottom: Dp = 0.dp
+)
+
+val LocalChromePadding = compositionLocalOf { ChromePadding() }
+
 data class WindowState(
     val widthClass: WidthClass = WidthClass.Compact,
     val widthDp: Int = 360,
@@ -48,14 +74,21 @@ data class WindowState(
     val hingeTopDp: Float = 0f,
     val hingeHeightDp: Float = 0f,
     val hingeStartDp: Float = 0f,
-    val hingeWidthDp: Float = 0f
+    val hingeWidthDp: Float = 0f,
+    val formFactor: DeviceFormFactor = DeviceFormFactor.CompactPhone,
+    val navigationChromeMode: NavigationChromeMode = NavigationChromeMode.FloatingBottomTabBar
 ) {
     val isCompact get() = widthClass.isCompact
     val isWide get() = widthClass.isWide
     val isLandscape get() = widthDp > heightDp
     val isTabletop get() = foldPosture == FoldPosture.Tabletop
     val isBook get() = foldPosture == FoldPosture.Book
-    val useNavigationRail get() = widthClass == WidthClass.Expanded && isLandscape && widthDp >= 960
+    val isDesktop get() = widthDp >= 1200
+    val isTablet get() = widthDp in 840..1199
+    val isShortLandscape get() = isLandscape && heightDp < 500
+    val useNavigationRail get() =
+        navigationChromeMode == NavigationChromeMode.VerticalRail ||
+            navigationChromeMode == NavigationChromeMode.CollapsibleSidebar
     val isFoldablePortraitWatch get() = isWide && !isLandscape && !isBook
     val isLandscapeTwoPaneWatch get() = (isWide && isLandscape) || isBook
 }
@@ -69,7 +102,7 @@ val LocalWindowState = compositionLocalOf { WindowState() }
 /** Max readable content width on very large windows (centre content beyond this). */
 const val MaxContentWidthDp = 1280
 
-/** Pure calculation so unit tests can verify breakpoints and fold postures without Android runtime. */
+/** Pure calculation so unit tests can verify breakpoints, form factors, and fold postures without Android runtime. */
 fun computeWindowState(
     widthDp: Int,
     heightDp: Int,
@@ -85,6 +118,25 @@ fun computeWindowState(
         isHorizontalHinge -> FoldPosture.Tabletop
         else -> FoldPosture.Book
     }
+    val isLandscape = widthDp > heightDp
+    val formFactor = when {
+        posture == FoldPosture.Tabletop -> DeviceFormFactor.Tabletop
+        posture == FoldPosture.Book -> DeviceFormFactor.FoldableBook
+        isLandscape && heightDp < 500 -> DeviceFormFactor.CompactLandscape
+        widthDp >= 1200 -> DeviceFormFactor.Desktop
+        widthDp >= 840 -> DeviceFormFactor.Tablet
+        widthDp >= 600 -> DeviceFormFactor.FoldablePortrait
+        else -> DeviceFormFactor.CompactPhone
+    }
+    val chromeMode = when (formFactor) {
+        DeviceFormFactor.CompactPhone -> NavigationChromeMode.FloatingBottomTabBar
+        DeviceFormFactor.CompactLandscape -> NavigationChromeMode.VerticalRail
+        DeviceFormFactor.FoldablePortrait,
+        DeviceFormFactor.FoldableBook,
+        DeviceFormFactor.Tabletop -> NavigationChromeMode.TopTabBarWithSidebarToggle
+        DeviceFormFactor.Tablet,
+        DeviceFormFactor.Desktop -> NavigationChromeMode.CollapsibleSidebar
+    }
     return WindowState(
         widthClass = WidthClass.forWidthDp(widthDp),
         widthDp = widthDp,
@@ -93,7 +145,9 @@ fun computeWindowState(
         hingeTopDp = if (posture == FoldPosture.Tabletop) hingeTopDp else 0f,
         hingeHeightDp = if (posture == FoldPosture.Tabletop) hingeHeightDp else 0f,
         hingeStartDp = if (posture == FoldPosture.Book) hingeStartDp else 0f,
-        hingeWidthDp = if (posture == FoldPosture.Book) hingeWidthDp else 0f
+        hingeWidthDp = if (posture == FoldPosture.Book) hingeWidthDp else 0f,
+        formFactor = formFactor,
+        navigationChromeMode = chromeMode
     )
 }
 
@@ -114,8 +168,6 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 fun ProvideWidthClass(content: @Composable () -> Unit) {
-    // LocalConfiguration updates on resize/fold even though MainActivity handles
-    // configChanges itself (Compose observes onConfigurationChanged).
     val config = LocalConfiguration.current
     val widthDp = config.screenWidthDp
     val heightDp = config.screenHeightDp
@@ -148,7 +200,6 @@ fun ProvideWidthClass(content: @Composable () -> Unit) {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            // Previews or devices without window extension fall back to Flat posture.
             rawFold = RawFoldInfo()
         }
     }
