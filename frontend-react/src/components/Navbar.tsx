@@ -17,6 +17,16 @@ import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
 import DevicePairPage from '../pages/DevicePairPage';
 import ResetPasswordPage from '../pages/ResetPasswordPage';
+import { prefetchRoute, type PrefetchRouteName } from '../services/cache';
+
+const routeForNavPath = (path: string): PrefetchRouteName | null => {
+    if (path === '/danh-sach' || path === '/phim-le' || path === '/phim-bo' || path === '/hoat-hinh' || path === '/tv-shows') return 'catalog';
+    if (path === '/lich-chieu') return 'schedule';
+    if (path === '/my-list') return 'mylist';
+    if (path === '/extensions') return 'extensions';
+    if (path === '/dien-vien') return 'actor';
+    return null;
+};
 
 const Navbar = () => {
     const [searchOpen, setSearchOpen] = useState(false);
@@ -134,11 +144,14 @@ const Navbar = () => {
                 ].map((item) => {
                     const active = location.pathname === item.path && (!location.search || item.path !== '/');
                     const Icon = item.icon;
+                    const prefetchKey = routeForNavPath(item.path);
                     return (
                         <Link
                             key={item.path}
                             to={item.path}
                             onClick={closeDrawer}
+                            onPointerEnter={() => prefetchKey && prefetchRoute(prefetchKey)}
+                            onTouchStart={() => prefetchKey && prefetchRoute(prefetchKey)}
                             title={isCollapsedRail ? item.label : undefined}
                             className={`min-h-[40px] flex items-center gap-3 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                                 active
@@ -379,10 +392,13 @@ const Navbar = () => {
                         {primaryTabs.map((tab) => {
                             const active = isActive(tab.path);
                             const Icon = tab.icon;
+                            const prefetchKey = routeForNavPath(tab.path);
                             return (
                                 <Link
                                     key={tab.path}
                                     to={tab.path}
+                                    onPointerEnter={() => prefetchKey && prefetchRoute(prefetchKey)}
+                                    onTouchStart={() => prefetchKey && prefetchRoute(prefetchKey)}
                                     className={`min-h-[36px] px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                                         active
                                             ? 'bg-[var(--accent)] text-[var(--accent-contrast)] shadow-sm'
@@ -467,10 +483,13 @@ const Navbar = () => {
                     {primaryTabs.map((tab) => {
                         const active = isActive(tab.path);
                         const Icon = tab.icon;
+                        const prefetchKey = routeForNavPath(tab.path);
                         return (
                             <Link
                                 key={tab.path}
                                 to={tab.path}
+                                onPointerEnter={() => prefetchKey && prefetchRoute(prefetchKey)}
+                                onTouchStart={() => prefetchKey && prefetchRoute(prefetchKey)}
                                 aria-label={tab.label}
                                 title={tab.label}
                                 className={`w-full min-h-[44px] rounded-2xl flex items-center justify-center transition-colors ${
@@ -503,10 +522,13 @@ const Navbar = () => {
                     {primaryTabs.map((tab) => {
                         const active = isActive(tab.path);
                         const Icon = tab.icon;
+                        const prefetchKey = routeForNavPath(tab.path);
                         return (
                             <Link
                                 key={tab.path}
                                 to={tab.path}
+                                onPointerEnter={() => prefetchKey && prefetchRoute(prefetchKey)}
+                                onTouchStart={() => prefetchKey && prefetchRoute(prefetchKey)}
                                 className={`flex-1 min-h-[46px] py-1 px-1 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
                                     active
                                         ? 'bg-[var(--accent-bg)] text-[var(--accent)]'

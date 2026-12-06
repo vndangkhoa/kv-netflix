@@ -4,6 +4,12 @@ import { Play, Plus, Check, Info } from 'lucide-react';
 import type { Movie } from '../types';
 import { useMyList } from '../hooks/useMyList';
 import { useLang } from '../context/LanguageContext';
+import {
+    getProxiedImageUrl,
+    prefetchMovieDetail,
+    prefetchWatchMovie,
+    seedMoviePreview,
+} from '../services/cache';
 
 interface HeroProps {
     movies: Movie[];
@@ -26,26 +32,28 @@ export const Hero = ({ movies }: HeroProps) => {
         return () => clearInterval(interval);
     }, [movies, isFocused]);
 
-    const getImageUrl = (url: string | undefined) => {
-        if (!url) return '';
-        let cleanUrl = url;
-        if (url.startsWith('//')) cleanUrl = `https:${url}`;
-        else if (!url.startsWith('http')) cleanUrl = `https://${url}`;
-        return cleanUrl;
-    };
-
     const getProxyUrl = (url: string | undefined, width: number) => {
-        const raw = getImageUrl(url);
-        if (!raw) return '';
-        return `/api/images/proxy?url=${encodeURIComponent(raw)}&width=${width}`;
+        return getProxiedImageUrl(url, width);
     };
 
     const preloadImages = useMemo(() => {
         if (!movies || movies.length === 0) return [];
         return movies
             .slice(index + 1, index + 3)
-            .map(m => getProxyUrl(m.backdrop || m.thumbnail, 1280))
+            .map(m => getProxiedImageUrl(m.backdrop || m.thumbnail, 1280))
             .filter(Boolean);
+    }, [movies, index]);
+
+    // Warm the active Hero slide's detail + watch route/player chunks in the background
+    useEffect(() => {
+        const activeMovie = movies[index];
+        if (!activeMovie?.slug) return;
+        seedMoviePreview(activeMovie);
+        const timer = setTimeout(() => {
+            prefetchMovieDetail(activeMovie.slug, activeMovie);
+            prefetchWatchMovie(activeMovie.slug, activeMovie, 1);
+        }, 450);
+        return () => clearTimeout(timer);
     }, [movies, index]);
 
     useEffect(() => {
@@ -144,7 +152,10 @@ export const Hero = ({ movies }: HeroProps) => {
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                         <Link
                             to={`/watch/${movie.slug}`}
+                            state={{ movie }}
                             tabIndex={0}
+                            onPointerEnter={() => prefetchWatchMovie(movie.slug, movie, 1)}
+                            onPointerDown={() => { seedMoviePreview(movie); prefetchWatchMovie(movie.slug, movie, 1); }}
                             onFocus={() => setIsFocused(true)}
                             onBlur={() => setIsFocused(false)}
                             className="min-h-[44px] inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-semibold text-sm shadow-lg transition-colors active:scale-95"
@@ -167,7 +178,10 @@ export const Hero = ({ movies }: HeroProps) => {
 
                         <Link
                             to={`/phim/${movie.slug}`}
+                            state={{ movie }}
                             tabIndex={0}
+                            onPointerEnter={() => prefetchMovieDetail(movie.slug, movie)}
+                            onPointerDown={() => { seedMoviePreview(movie); prefetchMovieDetail(movie.slug, movie); }}
                             onFocus={() => setIsFocused(true)}
                             onBlur={() => setIsFocused(false)}
                             className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/20 text-white text-sm font-medium transition-colors active:scale-95"

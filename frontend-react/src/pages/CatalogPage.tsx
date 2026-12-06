@@ -5,6 +5,7 @@ import { Layout } from '../components/Layout';
 import { MovieCard } from '../components/MovieCard';
 import { useLang } from '../context/LanguageContext';
 import type { Movie } from '../types';
+import { fetchCatalog, getCachedCatalog } from '../services/cache';
 
 const SORT_OPTIONS = [
     { id: 'update', label: 'Mới cập nhật' },
@@ -116,54 +117,63 @@ export const CatalogPage: React.FC = () => {
 
     useEffect(() => {
         let isMounted = true;
-        setLoading(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
-        const fetchCatalog = async () => {
-            try {
-                let categoryParam = '';
-                if (selectedGenre !== 'all') categoryParam = selectedGenre;
-                else if (selectedFormat !== 'all') categoryParam = selectedFormat;
-                else if (selectedCountry !== 'all') categoryParam = selectedCountry;
+        let categoryParam = '';
+        if (selectedGenre !== 'all') categoryParam = selectedGenre;
+        else if (selectedFormat !== 'all') categoryParam = selectedFormat;
+        else if (selectedCountry !== 'all') categoryParam = selectedCountry;
 
-                const endpoint = categoryParam
-                    ? `/api/videos/home?category=${categoryParam}&page=${page}`
-                    : `/api/videos/home?page=${page}`;
+        const endpoint = categoryParam
+            ? `/api/videos/home?category=${categoryParam}&page=${page}`
+            : `/api/videos/home?page=${page}`;
 
-                const res = await fetch(endpoint);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-
-                if (!isMounted) return;
-
-                if (Array.isArray(data)) {
-                    let result = [...data];
-                    if (selectedYear !== 'all') {
-                        if (selectedYear === 'truoc-2015') {
-                            result = result.filter(m => (m.year || 0) < 2015);
-                        } else {
-                            const y = parseInt(selectedYear);
-                            result = result.filter(m => m.year === y);
-                        }
+        const applyCatalogData = (data: Movie[]) => {
+            if (!isMounted) return;
+            if (Array.isArray(data)) {
+                let result = [...data];
+                if (selectedYear !== 'all') {
+                    if (selectedYear === 'truoc-2015') {
+                        result = result.filter(m => (m.year || 0) < 2015);
+                    } else {
+                        const y = parseInt(selectedYear);
+                        result = result.filter(m => m.year === y);
                     }
-                    if (selectedSort === 'year') {
-                        result.sort((a, b) => (b.year || 0) - (a.year || 0));
-                    } else if (selectedSort === 'rating') {
-                        result.sort((a, b) => parseFloat(b.rating || '0') - parseFloat(a.rating || '0'));
-                    }
-                    setMovies(result);
-                } else {
-                    setMovies([]);
                 }
+                if (selectedSort === 'year') {
+                    result.sort((a, b) => (b.year || 0) - (a.year || 0));
+                } else if (selectedSort === 'rating') {
+                    result.sort((a, b) => parseFloat(b.rating || '0') - parseFloat(a.rating || '0'));
+                }
+                setMovies(result);
+            } else {
+                setMovies([]);
+            }
+        };
+
+        const cached = getCachedCatalog(endpoint);
+        if (cached) {
+            applyCatalogData(cached);
+            setLoading(false);
+        } else {
+            setLoading(true);
+        }
+
+        const loadCatalog = async () => {
+            try {
+                const data = await fetchCatalog(endpoint, {
+                    onRevalidate: (fresh) => applyCatalogData(fresh),
+                });
+                applyCatalogData(data);
             } catch (err) {
                 console.error('Failed to load catalog movies:', err);
-                if (isMounted) setMovies([]);
+                if (isMounted && !cached) setMovies([]);
             } finally {
                 if (isMounted) setLoading(false);
             }
         };
 
-        fetchCatalog();
+        loadCatalog();
         return () => { isMounted = false; };
     }, [selectedFormat, selectedGenre, selectedCountry, selectedYear, selectedSort, page]);
 

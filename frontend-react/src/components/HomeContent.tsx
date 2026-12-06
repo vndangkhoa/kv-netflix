@@ -15,10 +15,26 @@ import { useTheme } from '../context/ThemeContext';
 import { useMyList } from '../hooks/useMyList';
 import { useSmartRecommendations } from '../hooks/useSmartRecommendations';
 import { useWatchProgress } from '../hooks/useWatchProgress';
+import { fetchCatalog, getCachedCatalog } from '../services/cache';
+
+const buildHomeEndpoint = (query: string | null, category: string | null, page: number) => {
+    if (query) return `/api/videos/search?q=${encodeURIComponent(query)}&page=${page}`;
+    if (category && category !== 'home') return `/api/videos/home?category=${category}&page=${page}`;
+    return `/api/videos/home?page=${page}`;
+};
 
 export const HomeContent = () => {
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [searchParams] = useSearchParams();
+    const query = searchParams.get('q');
+    const category = searchParams.get('category');
+
+    const initialEndpoint = buildHomeEndpoint(query, category, 1);
+    const initialCached = getCachedCatalog(initialEndpoint);
+
+    const [movies, setMovies] = useState<Movie[]>(() =>
+        initialCached ? [...initialCached].sort((a, b) => (b.year || 0) - (a.year || 0)) : []
+    );
+    const [loading, setLoading] = useState(!initialCached);
     const [fetchingMore, setFetchingMore] = useState(false);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -26,9 +42,6 @@ export const HomeContent = () => {
     const { watchHistory, savedMovies } = useMyList();
     const { getContinueWatchingMovies } = useWatchProgress();
     const continueWatching = getContinueWatchingMovies();
-    const [searchParams] = useSearchParams();
-    const query = searchParams.get('q');
-    const category = searchParams.get('category');
     const { t, lang } = useLang();
     const { layoutTheme } = useTheme();
 
@@ -50,10 +63,16 @@ export const HomeContent = () => {
 
     useEffect(() => {
         setRowMoviesMap({});
-        setMovies([]);
+        const cachedFirst = getCachedCatalog(buildHomeEndpoint(query, category, 1));
+        if (cachedFirst) {
+            setMovies([...cachedFirst].sort((a, b) => (b.year || 0) - (a.year || 0)));
+            setLoading(false);
+        } else {
+            setMovies([]);
+            setLoading(true);
+        }
         setPage(1);
         setHasMore(true);
-        setLoading(true);
     }, [query, category]);
 
     const rowOrder = useMemo(() => [
@@ -93,44 +112,51 @@ export const HomeContent = () => {
     }, [movies, rowOrder, rowMoviesMap]);
 
     useEffect(() => {
-        const fetchMovies = async () => {
-            if (page === 1) setLoading(true);
-            else setFetchingMore(true);
+        let cancelled = false;
+        const endpoint = buildHomeEndpoint(query, category, page);
+        const cached = page === 1 ? getCachedCatalog(endpoint) : null;
 
-            try {
-                let endpoint = '/api/videos/home';
-                if (query) {
-                    endpoint = `/api/videos/search?q=${encodeURIComponent(query)}&page=${page}`;
-                } else if (category && category !== 'home') {
-                    endpoint = `/api/videos/home?category=${category}&page=${page}`;
-                } else {
-                    endpoint = `/api/videos/home?page=${page}`;
-                }
-
-                const res = await fetch(endpoint);
-                if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-                const data = await res.json();
-
-                if (!data || data.length === 0) {
-                    setHasMore(false);
-                } else {
-                    setMovies(prev => {
-                        const sortedData = [...data].sort((a: Movie, b: Movie) => (b.year || 0) - (a.year || 0));
-                        if (page === 1) return sortedData;
-                        const existingIds = new Set(prev.map(m => m.id));
-                        const combined = [...prev, ...sortedData.filter((m: Movie) => !existingIds.has(m.id))];
-                        return combined.sort((a: Movie, b: Movie) => (b.year || 0) - (a.year || 0));
-                    });
-                }
-            } catch {
-                console.error("Failed to fetch movies");
-            } finally {
-                setLoading(false);
-                setFetchingMore(false);
+        const applyData = (data: Movie[]) => {
+            if (cancelled) return;
+            if (!data || data.length === 0) {
+                setHasMore(false);
+            } else {
+                setMovies(prev => {
+                    const sortedData = [...data].sort((a: Movie, b: Movie) => (b.year || 0) - (a.year || 0));
+                    if (page === 1) return sortedData;
+                    const existingIds = new Set(prev.map(m => m.id));
+                    const combined = [...prev, ...sortedData.filter((m: Movie) => !existingIds.has(m.id))];
+                    return combined.sort((a: Movie, b: Movie) => (b.year || 0) - (a.year || 0));
+                });
             }
         };
 
-        fetchMovies();
+        const run = async () => {
+            if (page === 1) {
+                if (!cached) setLoading(true);
+            } else {
+                setFetchingMore(true);
+            }
+
+            try {
+                const data = await fetchCatalog(endpoint, {
+                    onRevalidate: (fresh) => {
+                        if (page === 1) applyData(fresh);
+                    },
+                });
+                applyData(data);
+            } catch {
+                console.error("Failed to fetch movies");
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                    setFetchingMore(false);
+                }
+            }
+        };
+
+        run();
+        return () => { cancelled = true; };
     }, [page, query, category]);
 
     const lastElementRef = useCallback((node: HTMLDivElement) => {

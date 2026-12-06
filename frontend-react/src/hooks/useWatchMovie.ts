@@ -1,7 +1,18 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Hls from 'hls.js';
-import type { MovieDetail, VideoSource } from '../types';
+import type { Movie, MovieDetail, VideoSource } from '../types';
 import { useWatchProgress } from './useWatchProgress';
+import {
+    fetchMovieDetail,
+    getCachedMovieDetail,
+    getCachedStreamProbe,
+    isDirectHlsStreamUrl,
+    isDirectVideoFileUrl,
+    isEmbedStreamUrl,
+    preprobeEpisodeStream,
+    probeDirectStreamCandidate,
+    setCachedStreamProbe,
+} from '../services/cache';
 
 export interface SubtitleTrack {
     id: number;
@@ -149,11 +160,21 @@ export const useWatchMovie = (
     episode: string | undefined,
     selectedServer?: string,
     onServerFallback?: (server: string) => void,
-    onAutoSwitched?: (server: string) => void
+    onAutoSwitched?: (server: string) => void,
+    initialMovie?: MovieDetail | Movie | null
 ) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const hlsRef = useRef<Hls | null>(null);
-    const [movie, setMovie] = useState<MovieDetail | null>(null);
+    const [movie, setMovie] = useState<MovieDetail | null>(() => {
+        if (slug) {
+            const cached = getCachedMovieDetail(slug);
+            if (cached) return cached;
+        }
+        if (initialMovie && 'episodes' in initialMovie && Array.isArray(initialMovie.episodes) && initialMovie.episodes.length > 0) {
+            return initialMovie as MovieDetail;
+        }
+        return null;
+    });
     const [source, setSource] = useState<VideoSource | null>(null);
     const [loading, setLoading] = useState(true);
     const [buffering, setBuffering] = useState(false);
@@ -240,17 +261,25 @@ export const useWatchMovie = (
 
     useEffect(() => {
         if (!slug) return;
-        const fetchDetails = async () => {
+        let cancelled = false;
+        const cached = getCachedMovieDetail(slug);
+        if (cached) {
+            setMovie(cached);
+        }
+        const loadDetails = async () => {
             try {
-                const res = await fetch(`/api/videos/${slug}`);
-                if (!res.ok) throw new Error('Failed to fetch details');
-                const data = await res.json();
-                setMovie(data);
+                const data = await fetchMovieDetail(slug, {
+                    onRevalidate: (fresh) => {
+                        if (!cancelled) setMovie(fresh);
+                    },
+                });
+                if (!cancelled && data) setMovie(data);
             } catch {
                 console.error("Failed to fetch details");
             }
         };
-        fetchDetails();
+        loadDetails();
+        return () => { cancelled = true; };
     }, [slug]);
 
     // Save progress when episode changes
@@ -333,12 +362,10 @@ export const useWatchMovie = (
             };
 
             const probeManifest = async (proxyUrl: string, parentSignal?: AbortSignal): Promise<boolean> => {
-                const { signal, cleanup } = buildAbort(7000, parentSignal);
+                const { signal, cleanup } = buildAbort(4500, parentSignal);
                 try {
-                    const probe = await fetch(proxyUrl, {
-                        headers: { Range: 'bytes=0-127' },
-                        signal,
-                    });
+                    // Omit Range on .m3u8 so browser cache + Go manifestCache coalesce cleanly with hls.js.
+                    const probe = await fetch(proxyUrl, { signal });
                     cleanup();
                     if (!probe || !probe.ok) return false;
                     const head = (await probe.text()).trimStart();
@@ -350,7 +377,7 @@ export const useWatchMovie = (
             };
 
             const probeVideoStream = async (proxyUrl: string, parentSignal?: AbortSignal): Promise<boolean> => {
-                const { signal, cleanup } = buildAbort(7000, parentSignal);
+                const { signal, cleanup } = buildAbort(4500, parentSignal);
                 try {
                     const probe = await fetch(proxyUrl, {
                         headers: { Range: 'bytes=0-63' },
@@ -390,6 +417,10 @@ export const useWatchMovie = (
                     latency: performance.now() - start,
                 };
             };
+            void isDirectHlsStreamUrl;
+            void isDirectVideoFileUrl;
+            void isEmbedStreamUrl;
+            void probeDirectStreamCandidate;
 
             const extractRemote = async (rawUrl: string): Promise<{ source: VideoSource; isEmbed: boolean; finalUrl: string } | null> => {
                 const { signal, cleanup } = buildAbort(15000, effectAbort.signal);
@@ -479,6 +510,19 @@ export const useWatchMovie = (
                     return '';
                 };
 
+                // Fast-path: use pre-probed stream winner cached from hover / previous episode
+                if (retryKey === 0) {
+                    const preProbed = getCachedStreamProbe(slug, currentEpisode, reqServer || undefined);
+                    if (preProbed && (!reqServer || preProbed.server === reqServer)) {
+                        commitSource(preProbed.server, {
+                            stream_url: preProbed.proxyUrl,
+                            resolution: 'HD',
+                            format_id: preProbed.formatId,
+                        }, preProbed.proxyUrl);
+                        return;
+                    }
+                }
+
                 // Stage 1: If user pinned a specific server, try direct -> extract -> embed on that server first.
                 if (reqServer) {
                     const preferredEp = findEpForServer(reqServer);
@@ -487,6 +531,12 @@ export const useWatchMovie = (
                         if (rawUrl && (isDirectHlsUrl(rawUrl) || isDirectVideoUrl(rawUrl))) {
                             const probeRes = await probeDirectCandidate(reqServer, rawUrl, effectAbort.signal);
                             if (probeRes) {
+                                setCachedStreamProbe(slug, currentEpisode, {
+                                    server: reqServer,
+                                    proxyUrl: probeRes.proxyUrl,
+                                    formatId: probeRes.formatId,
+                                    checkedAt: Date.now(),
+                                });
                                 commitSource(reqServer, {
                                     stream_url: probeRes.proxyUrl,
                                     resolution: 'HD',
@@ -530,6 +580,12 @@ export const useWatchMovie = (
                             effectAbort.signal
                         );
                         if (fastest) {
+                            setCachedStreamProbe(slug, currentEpisode, {
+                                server: fastest.server,
+                                proxyUrl: fastest.proxyUrl,
+                                formatId: fastest.formatId,
+                                checkedAt: Date.now(),
+                            });
                             commitSource(fastest.server, {
                                 stream_url: fastest.proxyUrl,
                                 resolution: 'HD',
@@ -1016,11 +1072,17 @@ export const useWatchMovie = (
             if (abandoned) return;
             if (isHls && Hls.isSupported()) {
                 hls = new Hls({
-                    maxBufferLength: 60,
-                    maxMaxBufferLength: 120,
-                    fragLoadingTimeOut: 12000,
-                    manifestLoadingTimeOut: 10000,
-                    levelLoadingTimeOut: 10000,
+                    startLevel: -1,
+                    startFragPrefetch: true,
+                    capLevelToPlayerSize: true,
+                    abrEwmaDefaultEstimate: 5_000_000,
+                    maxBufferLength: 30,
+                    maxMaxBufferLength: 90,
+                    fragLoadingTimeOut: 10000,
+                    manifestLoadingTimeOut: 8000,
+                    levelLoadingTimeOut: 8000,
+                    fragLoadingMaxRetry: 3,
+                    fragLoadingRetryDelay: 350,
                     lowLatencyMode: false,
                     enableWorker: true,
                     backBufferLength: 30,
@@ -1234,6 +1296,15 @@ export const useWatchMovie = (
 
     const hasNextEpisode = currentEpisode < maxEpisode;
     const hasPrevEpisode = currentEpisode > minEpisode;
+
+    // Background pre-probe & manifest warming for Episode N+1 during active playback
+    useEffect(() => {
+        if (!slug || !movie || !source || !hasNextEpisode) return;
+        const timer = setTimeout(() => {
+            void preprobeEpisodeStream(slug, movie, currentEpisode + 1, currentServerRef.current || selectedServer || undefined);
+        }, 2500);
+        return () => clearTimeout(timer);
+    }, [slug, movie, source, hasNextEpisode, currentEpisode, selectedServer]);
 
     const playNextEpisode = useCallback(() => {
         if (hasNextEpisode) {

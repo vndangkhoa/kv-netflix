@@ -41,18 +41,60 @@ var (
 )
 
 type Handler struct {
-	Repo          *database.VideoRepository
-	Providers     []scraper.MovieProvider
-	AddonManager  *addon.Manager
-	TMDB          *service.TMDBService
-	Extractor     *service.VideoExtractor
-	Image         *service.ImageService
-	Actors        *scraper.ActorScraper
-	ActorResolver *service.ActorResolver
-	JWTSecret     []byte
-	StreamClient  *http.Client
-	PublicURL     string
-	validateURLFn func(string) error
+	Repo              *database.VideoRepository
+	Providers         []scraper.MovieProvider
+	AddonManager      *addon.Manager
+	TMDB              *service.TMDBService
+	Extractor         *service.VideoExtractor
+	Image             *service.ImageService
+	Actors            *scraper.ActorScraper
+	ActorResolver     *service.ActorResolver
+	JWTSecret         []byte
+	StreamClient      *http.Client
+	PublicURL         string
+	validateURLFn     func(string) error
+	cacheOnce         sync.Once
+	catalogCache      *swrCache[[]models.RophimMovie]
+	searchCache       *swrCache[[]models.RophimMovie]
+	detailCache       *swrCache[*models.RophimMovie]
+	categoryMetaCache *swrCache[[]models.Category]
+	manifestCache     *swrCache[cachedManifest]
+	detailWarmSem     chan struct{}
+	manifestWarmSem   chan struct{}
+}
+
+type cachedManifest struct {
+	body         []byte
+	firstVariant string
+}
+
+func (h *Handler) ensureCaches() {
+	if h == nil {
+		return
+	}
+	h.cacheOnce.Do(func() {
+		h.catalogCache = newSWRCache[[]models.RophimMovie](200, 5*time.Minute, 30*time.Minute)
+		h.searchCache = newSWRCache[[]models.RophimMovie](200, 3*time.Minute, 15*time.Minute)
+		h.detailCache = newSWRCache[*models.RophimMovie](500, 10*time.Minute, 60*time.Minute)
+		h.categoryMetaCache = newSWRCache[[]models.Category](20, 30*time.Minute, 2*time.Hour)
+		h.manifestCache = newSWRCache[cachedManifest](300, 30*time.Second, 30*time.Second)
+		h.detailWarmSem = make(chan struct{}, 3)
+		h.manifestWarmSem = make(chan struct{}, 3)
+	})
+}
+
+// InvalidateCaches clears all API catalog, search, movie detail, category, and
+// HLS manifest caches (used after addon configuration changes).
+func (h *Handler) InvalidateCaches() {
+	if h == nil {
+		return
+	}
+	h.ensureCaches()
+	h.catalogCache.Clear()
+	h.searchCache.Clear()
+	h.detailCache.Clear()
+	h.categoryMetaCache.Clear()
+	h.manifestCache.Clear()
 }
 
 func (h *Handler) checkURL(rawURL string) error {
@@ -72,17 +114,19 @@ func NewHandler(
 	jwtSecret string,
 ) *Handler {
 	tr := &http.Transport{
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
-		MaxIdleConns:        100,
-		MaxIdleConnsPerHost: 20,
-		IdleConnTimeout:     90 * time.Second,
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
+		MaxIdleConns:          200,
+		MaxIdleConnsPerHost:   64,
+		IdleConnTimeout:       90 * time.Second,
+		ForceAttemptHTTP2:     true,
+		ResponseHeaderTimeout: 15 * time.Second,
 	}
 	streamClient := &http.Client{
 		Transport: tr,
 		Timeout:   45 * time.Second,
 	}
 
-	return &Handler{
+	h := &Handler{
 		Repo:          repo,
 		Providers:     providers,
 		TMDB:          tmdb,
@@ -93,18 +137,36 @@ func NewHandler(
 		JWTSecret:     []byte(jwtSecret),
 		StreamClient:  streamClient,
 	}
+	h.ensureCaches()
+	return h
 }
 
 func (h *Handler) GetHomeVideos(w http.ResponseWriter, r *http.Request) {
+	h.ensureCaches()
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
 		page = 1
 	}
 
 	category := r.URL.Query().Get("category")
-	movies := h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
-		return p.GetMoviesByCategory(category, page)
+	cacheKey := fmt.Sprintf("home|%s|%d", category, page)
+	cacheHit := false
+	if _, ok := h.catalogCache.Peek(cacheKey); ok {
+		cacheHit = true
+	}
+
+	movies, err := h.catalogCache.GetOrFetch(cacheKey, func() ([]models.RophimMovie, error) {
+		list := h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
+			return p.GetMoviesByCategory(category, page)
+		})
+		if len(list) == 0 && len(h.activeProviders()) > 0 {
+			return nil, fmt.Errorf("empty catalog response")
+		}
+		return list, nil
 	})
+	if err != nil && movies == nil {
+		movies = []models.RophimMovie{}
+	}
 
 	if h.Image != nil && len(movies) > 0 {
 		var thumbURLs []string
@@ -130,6 +192,16 @@ func (h *Handler) GetHomeVideos(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if page == 1 && len(movies) > 0 && (category == "" || category == "home" || category == "phim-le" || category == "phim-bo") {
+		h.warmMovieDetails(movies, 6)
+	}
+
+	if cacheHit {
+		w.Header().Set("X-KV-Cache", "HIT")
+	} else {
+		w.Header().Set("X-KV-Cache", "MISS")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(movies)
 }
@@ -165,6 +237,7 @@ func extractYear(query string) (string, int) {
 }
 
 func (h *Handler) SearchVideos(w http.ResponseWriter, r *http.Request) {
+	h.ensureCaches()
 	query := r.URL.Query().Get("q")
 	if query == "" {
 		http.Error(w, "query parameter required", http.StatusBadRequest)
@@ -176,34 +249,52 @@ func (h *Handler) SearchVideos(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 
-	cleanQuery, extractedYear := extractYear(query)
+	cacheKey := fmt.Sprintf("search|%s|%d", strings.ToLower(strings.TrimSpace(query)), page)
+	cacheHit := false
+	if _, ok := h.searchCache.Peek(cacheKey); ok {
+		cacheHit = true
+	}
 
-	movies := h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
-		return p.Search(cleanQuery, page)
-	})
+	movies, err := h.searchCache.GetOrFetch(cacheKey, func() ([]models.RophimMovie, error) {
+		cleanQuery, extractedYear := extractYear(query)
 
-	if extractedYear > 0 {
-		filtered := make([]models.RophimMovie, 0, len(movies))
-		for _, m := range movies {
-			if m.Year == extractedYear || m.Year == 0 {
-				filtered = append(filtered, m)
+		res := h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
+			return p.Search(cleanQuery, page)
+		})
+
+		if extractedYear > 0 {
+			filtered := make([]models.RophimMovie, 0, len(res))
+			for _, m := range res {
+				if m.Year == extractedYear || m.Year == 0 {
+					filtered = append(filtered, m)
+				}
+			}
+			if len(filtered) > 0 {
+				res = filtered
 			}
 		}
-		if len(filtered) > 0 {
-			movies = filtered
+
+		if len(res) == 0 && cleanQuery != query {
+			res = h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
+				return p.Search(query, page)
+			})
 		}
-	}
 
-	if len(movies) == 0 && cleanQuery != query {
-		movies = h.fetchAndMergeMovies(func(p scraper.MovieProvider) ([]models.RophimMovie, error) {
-			return p.Search(query, page)
+		sort.SliceStable(res, func(i, j int) bool {
+			return res[i].Year > res[j].Year
 		})
+		return res, nil
+	})
+	if err != nil && movies == nil {
+		movies = []models.RophimMovie{}
 	}
 
-	sort.SliceStable(movies, func(i, j int) bool {
-		return movies[i].Year > movies[j].Year
-	})
-
+	if cacheHit {
+		w.Header().Set("X-KV-Cache", "HIT")
+	} else {
+		w.Header().Set("X-KV-Cache", "MISS")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=180")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(movies)
 }
@@ -329,17 +420,155 @@ func (h *Handler) ProxyImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-func (h *Handler) GetMovieDetail(w http.ResponseWriter, r *http.Request) {
-	slug := chi.URLParam(r, "slug")
-	movie, err := h.fetchMovieDetail(slug)
-	if err != nil {
-		if slug == "" {
-			http.Error(w, "slug required", http.StatusBadRequest)
-		} else {
-			http.Error(w, "movie not found", http.StatusNotFound)
-		}
+func (h *Handler) warmMovieDetails(movies []models.RophimMovie, limit int) {
+	if len(movies) == 0 || limit <= 0 {
 		return
 	}
+	h.ensureCaches()
+	count := 0
+	for _, m := range movies {
+		if count >= limit {
+			break
+		}
+		slug := strings.TrimSpace(m.Slug)
+		if slug == "" {
+			continue
+		}
+		if _, ok := h.detailCache.Peek(slug); ok {
+			continue
+		}
+		count++
+		go func(s string) {
+			select {
+			case h.detailWarmSem <- struct{}{}:
+			default:
+				return
+			}
+			defer func() { <-h.detailWarmSem }()
+
+			detail, err := h.detailCache.GetOrFetch(s, func() (*models.RophimMovie, error) {
+				return h.fetchMovieDetail(s)
+			})
+			if err != nil || detail == nil {
+				return
+			}
+			if h.Image != nil {
+				if u := normalizeWarmURL(detail.Backdrop); u != "" {
+					h.Image.WarmURLs([]string{u}, 1280)
+				}
+			}
+			h.warmFirstEpisodeManifest(detail)
+		}(slug)
+	}
+}
+
+func (h *Handler) warmFirstEpisodeManifest(movie *models.RophimMovie) {
+	if movie == nil || len(movie.Episodes) == 0 {
+		return
+	}
+	h.ensureCaches()
+	var targetURL string
+	for _, ep := range movie.Episodes {
+		u := strings.TrimSpace(ep.URL)
+		lower := strings.ToLower(u)
+		if (strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")) && strings.Contains(lower, ".m3u8") {
+			targetURL = u
+			break
+		}
+	}
+	if targetURL == "" {
+		return
+	}
+	if _, ok := h.manifestCache.Peek(targetURL); ok {
+		return
+	}
+	go h.warmManifestURL(targetURL)
+}
+
+func (h *Handler) warmManifestURL(rawURL string) {
+	if h == nil || rawURL == "" {
+		return
+	}
+	h.ensureCaches()
+	if _, ok := h.manifestCache.Peek(rawURL); ok {
+		return
+	}
+	if err := h.checkURL(rawURL); err != nil {
+		return
+	}
+	select {
+	case h.manifestWarmSem <- struct{}{}:
+	default:
+		return
+	}
+	defer func() { <-h.manifestWarmSem }()
+
+	if _, ok := h.manifestCache.Peek(rawURL); ok {
+		return
+	}
+	if h.StreamClient == nil {
+		return
+	}
+	resp, err := h.doStreamRequest(rawURL, "", true, 1)
+	if err == nil && resp != nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized) {
+		resp.Body.Close()
+		resp, err = h.doStreamRequest(rawURL, "", false, 1)
+	}
+	if err != nil || resp == nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil || len(bodyBytes) == 0 {
+		return
+	}
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(bodyBytes, []byte("\xef\xbb\xbf")))
+	if !bytes.HasPrefix(bytes.ToUpper(trimmed), []byte("#EXTM3U")) || service.IsEncryptedManifest(bodyBytes) {
+		return
+	}
+	finalBaseURL := rawURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalBaseURL = resp.Request.URL.String()
+	}
+	rewritten, firstVariant, err := rewriteHLSManifest(bodyBytes, finalBaseURL)
+	if err != nil {
+		return
+	}
+	h.manifestCache.Set(rawURL, cachedManifest{
+		body:         []byte(rewritten),
+		firstVariant: firstVariant,
+	})
+	if firstVariant != "" && firstVariant != rawURL {
+		go h.warmManifestURL(firstVariant)
+	}
+}
+
+func (h *Handler) GetMovieDetail(w http.ResponseWriter, r *http.Request) {
+	h.ensureCaches()
+	slug := chi.URLParam(r, "slug")
+	if slug == "" {
+		http.Error(w, "slug required", http.StatusBadRequest)
+		return
+	}
+
+	cacheHit := false
+	if _, ok := h.detailCache.Peek(slug); ok {
+		cacheHit = true
+	}
+
+	movie, err := h.detailCache.GetOrFetch(slug, func() (*models.RophimMovie, error) {
+		return h.fetchMovieDetail(slug)
+	})
+	if err != nil || movie == nil {
+		http.Error(w, "movie not found", http.StatusNotFound)
+		return
+	}
+
+	// Copy before rewriting request-specific subtitle URLs so cached pointer stays immutable.
+	out := *movie
 	if len(movie.Episodes) > 0 {
 		origin := h.baseURL(r)
 		eps := make([]models.Episode, len(movie.Episodes))
@@ -349,10 +578,27 @@ func (h *Handler) GetMovieDetail(w http.ResponseWriter, r *http.Request) {
 				eps[i].Subtitles = rewriteSubtitleTracks(origin, eps[i].Subtitles)
 			}
 		}
-		movie.Episodes = eps
+		out.Episodes = eps
 	}
+
+	if h.Image != nil {
+		if u := normalizeWarmURL(out.Backdrop); u != "" {
+			h.Image.WarmURLs([]string{u}, 1280)
+		}
+		if u := normalizeWarmURL(out.Thumbnail); u != "" {
+			h.Image.WarmURLs([]string{u}, 360)
+		}
+	}
+	h.warmFirstEpisodeManifest(&out)
+
+	if cacheHit {
+		w.Header().Set("X-KV-Cache", "HIT")
+	} else {
+		w.Header().Set("X-KV-Cache", "MISS")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=120, stale-while-revalidate=600")
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(movie)
+	_ = json.NewEncoder(w).Encode(&out)
 }
 
 // fetchMovieDetail resolves a slug against all active providers (expanding multi-source
@@ -576,45 +822,67 @@ func prefixEpisodeServers(m *models.RophimMovie) {
 }
 
 func (h *Handler) GetGenres(w http.ResponseWriter, r *http.Request) {
-	seen := make(map[string]bool)
-	genres := make([]models.Category, 0)
-	for _, p := range h.activeProviders() {
-		if gp, ok := p.(interface {
-			GetGenres() ([]models.Category, error)
-		}); ok {
-			list, err := gp.GetGenres()
-			if err == nil {
-				for _, g := range list {
-					if g.Slug != "" && !seen[g.Slug] {
-						seen[g.Slug] = true
-						genres = append(genres, g)
+	h.ensureCaches()
+	genres, _ := h.categoryMetaCache.GetOrFetch("genres", func() ([]models.Category, error) {
+		seen := make(map[string]bool)
+		out := make([]models.Category, 0)
+		for _, p := range h.activeProviders() {
+			if gp, ok := p.(interface {
+				GetGenres() ([]models.Category, error)
+			}); ok {
+				list, err := gp.GetGenres()
+				if err == nil {
+					for _, g := range list {
+						if g.Slug != "" && !seen[g.Slug] {
+							seen[g.Slug] = true
+							out = append(out, g)
+						}
 					}
 				}
 			}
 		}
+		if len(out) == 0 && len(h.activeProviders()) > 0 {
+			return nil, fmt.Errorf("empty genres")
+		}
+		return out, nil
+	})
+	if genres == nil {
+		genres = make([]models.Category, 0)
 	}
+	w.Header().Set("Cache-Control", "public, max-age=600, stale-while-revalidate=1800")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(genres)
 }
 
 func (h *Handler) GetCountries(w http.ResponseWriter, r *http.Request) {
-	seen := make(map[string]bool)
-	countries := make([]models.Category, 0)
-	for _, p := range h.activeProviders() {
-		if cp, ok := p.(interface {
-			GetCountries() ([]models.Category, error)
-		}); ok {
-			list, err := cp.GetCountries()
-			if err == nil {
-				for _, c := range list {
-					if c.Slug != "" && !seen[c.Slug] {
-						seen[c.Slug] = true
-						countries = append(countries, c)
+	h.ensureCaches()
+	countries, _ := h.categoryMetaCache.GetOrFetch("countries", func() ([]models.Category, error) {
+		seen := make(map[string]bool)
+		out := make([]models.Category, 0)
+		for _, p := range h.activeProviders() {
+			if cp, ok := p.(interface {
+				GetCountries() ([]models.Category, error)
+			}); ok {
+				list, err := cp.GetCountries()
+				if err == nil {
+					for _, c := range list {
+						if c.Slug != "" && !seen[c.Slug] {
+							seen[c.Slug] = true
+							out = append(out, c)
+						}
 					}
 				}
 			}
 		}
+		if len(out) == 0 && len(h.activeProviders()) > 0 {
+			return nil, fmt.Errorf("empty countries")
+		}
+		return out, nil
+	})
+	if countries == nil {
+		countries = make([]models.Category, 0)
 	}
+	w.Header().Set("Cache-Control", "public, max-age=600, stale-while-revalidate=1800")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(countries)
 }
@@ -660,6 +928,7 @@ func (h *Handler) doStreamRequest(rawURL, rangeHeader string, includeOriginRefer
 }
 
 func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
+	h.ensureCaches()
 	videoURL := r.URL.Query().Get("url")
 	if videoURL == "" {
 		http.Error(w, "url required", http.StatusBadRequest)
@@ -674,6 +943,16 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 	parsedURL, err := url.Parse(videoURL)
 	if err != nil {
 		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+
+	if cached, ok := h.manifestCache.Peek(videoURL); ok {
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "public, max-age=15")
+		w.Header().Set("X-KV-Cache", "HIT")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(cached.body)
 		return
 	}
 
@@ -741,9 +1020,26 @@ func (h *Handler) StreamVideo(w http.ResponseWriter, r *http.Request) {
 		if resp.Request != nil && resp.Request.URL != nil {
 			finalBaseURL = resp.Request.URL.String()
 		}
-		// Always serve the complete rewritten manifest with 200 so browsers
-		// never cache a partial playlist.
-		h.handleHLSManifest(w, http.StatusOK, bodyBytes, finalBaseURL)
+		rewritten, firstVariant, rewriteErr := rewriteHLSManifest(bodyBytes, finalBaseURL)
+		if rewriteErr != nil {
+			http.Error(w, "invalid base URL", http.StatusInternalServerError)
+			return
+		}
+		rewrittenBytes := []byte(rewritten)
+		h.manifestCache.Set(videoURL, cachedManifest{
+			body:         rewrittenBytes,
+			firstVariant: firstVariant,
+		})
+		if firstVariant != "" && firstVariant != videoURL {
+			go h.warmManifestURL(firstVariant)
+		}
+
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "public, max-age=15")
+		w.Header().Set("X-KV-Cache", "MISS")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(rewrittenBytes)
 		return
 	}
 
@@ -806,16 +1102,16 @@ func (h *Handler) GetStreamSubtitles(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode([]models.SubtitleTrack{})
 }
 
-func (h *Handler) handleHLSManifest(w http.ResponseWriter, statusCode int, body []byte, baseURL string) {
+func rewriteHLSManifest(body []byte, baseURL string) (string, string, error) {
 	baseParsed, err := url.Parse(baseURL)
 	if err != nil {
-		http.Error(w, "invalid base URL", http.StatusInternalServerError)
-		return
+		return "", "", fmt.Errorf("invalid base URL")
 	}
 
 	proxyBase := "/api/stream?url="
 	lines := strings.Split(string(body), "\n")
 	reURI := regexp.MustCompile(`URI="([^"]+)"`)
+	firstVariantURL := ""
 
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -857,16 +1153,13 @@ func (h *Handler) handleHLSManifest(w http.ResponseWriter, statusCode int, body 
 			}
 			resolved = baseParsed.ResolveReference(rel).String()
 		}
+		if firstVariantURL == "" && strings.Contains(strings.ToLower(resolved), ".m3u8") {
+			firstVariantURL = resolved
+		}
 		lines[i] = proxyBase + url.QueryEscape(resolved)
 	}
 
-	newContent := strings.Join(lines, "\n")
-
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(statusCode)
-	_, _ = w.Write([]byte(newContent))
+	return strings.Join(lines, "\n"), firstVariantURL, nil
 }
 
 func validateURL(rawURL string) error {

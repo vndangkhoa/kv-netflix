@@ -4,6 +4,13 @@ import { Clapperboard, HeartHandshake, FolderPlus, ChevronRight } from 'lucide-r
 import type { Movie } from '../types';
 import { GENRES } from '../constants';
 import { useLang } from '../context/LanguageContext';
+import {
+    fetchCatalog,
+    getCachedCatalog,
+    getProxiedImageUrl,
+    prefetchMovieDetail,
+    seedMoviePreview,
+} from '../services/cache';
 
 interface ChartColumn {
     id: string;
@@ -18,36 +25,39 @@ const COLUMNS: ChartColumn[] = [
     { id: 'hot-genre', titleKey: 'chartHotGenre', icon: FolderPlus, link: '/danh-sach' },
 ];
 
-const getRawImageUrl = (url: string | undefined) => {
-    if (!url) return '';
-    let clean = url;
-    if (clean.includes('{') && clean.includes('}')) {
-        try {
-            const start = clean.indexOf('{');
-            const end = clean.lastIndexOf('}');
-            const parsed = JSON.parse(clean.substring(start, end + 1));
-            const path = parsed.original || parsed.poster || parsed.resize || '';
-            if (path) clean = path;
-        } catch { /* ignore */ }
-    }
-    if (clean.startsWith('//')) return `https:${clean}`;
-    if (!clean.startsWith('http')) return `https://${clean}`;
-    return clean;
-};
-
 export const ChartColumns = () => {
     const { t, lang } = useLang();
-    const [movies, setMovies] = useState<Record<string, Movie[]>>({});
-    const [genreSamples, setGenreSamples] = useState<Record<string, string>>({});
+    const [movies, setMovies] = useState<Record<string, Movie[]>>(() => {
+        const init: Record<string, Movie[]> = {};
+        const le = getCachedCatalog('/api/videos/home?category=phim-le&limit=10');
+        const bo = getCachedCatalog('/api/videos/home?category=phim-bo&limit=10');
+        if (le) init.trending = [...le].sort((a, b) => (b.year || 0) - (a.year || 0)).slice(0, 10);
+        if (bo) init.favorite = [...bo].sort((a, b) => (b.year || 0) - (a.year || 0)).slice(0, 10);
+        return init;
+    });
+    const [genreSamples, setGenreSamples] = useState<Record<string, string>>(() => {
+        const init: Record<string, string> = {};
+        GENRES.slice(0, 10).forEach((g) => {
+            const cached = getCachedCatalog(`/api/videos/home?category=${g.id}&limit=1`);
+            if (cached && cached.length > 0) init[g.id] = cached[0].title;
+        });
+        return init;
+    });
 
     useEffect(() => {
         let cancelled = false;
 
         const fetchColumn = async (key: string, category: string) => {
             try {
-                const res = await fetch(`/api/videos/home?category=${category}&limit=10`);
-                if (!res.ok) return;
-                const data: Movie[] = await res.json();
+                const endpoint = `/api/videos/home?category=${category}&limit=10`;
+                const data = await fetchCatalog(endpoint, {
+                    onRevalidate: (fresh) => {
+                        if (!cancelled) {
+                            const sorted = [...fresh].sort((a, b) => (b.year || 0) - (a.year || 0));
+                            setMovies(prev => ({ ...prev, [key]: sorted.slice(0, 10) }));
+                        }
+                    },
+                });
                 if (!cancelled && Array.isArray(data)) {
                     const sorted = [...data].sort((a, b) => (b.year || 0) - (a.year || 0));
                     setMovies(prev => ({ ...prev, [key]: sorted.slice(0, 10) }));
@@ -58,10 +68,8 @@ export const ChartColumns = () => {
         const fetchGenreSamples = async () => {
             const results = await Promise.allSettled(
                 GENRES.slice(0, 10).map(async (g) => {
-                    const res = await fetch(`/api/videos/home?category=${g.id}&limit=1`);
-                    if (!res.ok) return null;
-                    const data = await res.json();
-                    return Array.isArray(data) && data.length > 0 ? { id: g.id, title: (data[0] as Movie).title } : null;
+                    const data = await fetchCatalog(`/api/videos/home?category=${g.id}&limit=1`);
+                    return Array.isArray(data) && data.length > 0 ? { id: g.id, title: data[0].title } : null;
                 })
             );
             if (cancelled) return;
@@ -74,8 +82,14 @@ export const ChartColumns = () => {
 
         fetchColumn('trending', 'phim-le');
         fetchColumn('favorite', 'phim-bo');
-        fetchGenreSamples();
-        return () => { cancelled = true; };
+        // Defer non-critical genre sample lookups so Hero + above-the-fold rows saturate first
+        const genreTimer = setTimeout(() => {
+            if (!cancelled) fetchGenreSamples();
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(genreTimer);
+        };
     }, []);
 
     const renderChartItems = (list: Movie[] | undefined) => {
@@ -93,7 +107,10 @@ export const ChartColumns = () => {
             <Link
                 key={`${m.id}-${i}`}
                 to={`/phim/${m.slug}`}
+                state={{ movie: m }}
                 tabIndex={0}
+                onPointerEnter={() => prefetchMovieDetail(m.slug, m)}
+                onPointerDown={() => { seedMoviePreview(m); prefetchMovieDetail(m.slug, m); }}
                 className="flex items-center gap-3 min-h-[48px] py-1.5 group/item rounded-xl hover:bg-[var(--bg-tertiary)]/80 px-2 -mx-2 transition-colors"
             >
                 <span className="text-[var(--text-dim)] font-semibold text-sm w-5 text-center shrink-0 tabular-nums">
@@ -101,7 +118,7 @@ export const ChartColumns = () => {
                 </span>
                 {m.thumbnail && (
                     <img
-                        src={`/api/images/proxy?url=${encodeURIComponent(getRawImageUrl(m.thumbnail))}&width=80`}
+                        src={getProxiedImageUrl(m.thumbnail, 80)}
                         alt=""
                         loading="lazy"
                         className="w-7 h-10 object-cover rounded-md shrink-0 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]"

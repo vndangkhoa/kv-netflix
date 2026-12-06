@@ -4,6 +4,13 @@ import { Link } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { useLang } from '../context/LanguageContext';
 import type { Movie } from '../types';
+import {
+    fetchCatalog,
+    getCachedCatalog,
+    getProxiedImageUrl,
+    prefetchMovieDetail,
+    seedMoviePreview,
+} from '../services/cache';
 
 const DAYS = [
     { id: 1, vi: 'Thứ 2', en: 'Mon' },
@@ -18,36 +25,35 @@ const DAYS = [
 export const SchedulePage: React.FC = () => {
     const todayId = new Date().getDay();
     const [selectedDay, setSelectedDay] = useState<number>(todayId);
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [loading, setLoading] = useState(true);
+    const cachedSchedule = getCachedCatalog('/api/videos/home?category=phim-bo&page=1') || getCachedCatalog('/api/videos/home?page=1');
+    const [movies, setMovies] = useState<Movie[]>(() => cachedSchedule || []);
+    const [loading, setLoading] = useState(!cachedSchedule);
     const { lang } = useLang();
     const isVi = lang === 'vi';
 
     useEffect(() => {
         let isMounted = true;
-        setLoading(true);
+        if (!cachedSchedule) setLoading(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
         const fetchScheduleMovies = async () => {
             try {
-                const res = await fetch('/api/videos/home?category=phim-bo&page=1');
-                if (res.ok) {
-                    const data = await res.json();
-                    if (isMounted && Array.isArray(data)) {
-                        setMovies(data);
-                    }
-                } else {
-                    const fallbackRes = await fetch('/api/videos/home?page=1');
-                    if (fallbackRes.ok) {
-                        const fallbackData = await fallbackRes.json();
-                        if (isMounted && Array.isArray(fallbackData)) {
-                            setMovies(fallbackData);
-                        }
-                    }
+                const data = await fetchCatalog('/api/videos/home?category=phim-bo&page=1', {
+                    onRevalidate: (fresh) => {
+                        if (isMounted && fresh.length > 0) setMovies(fresh);
+                    },
+                });
+                if (isMounted && data.length > 0) {
+                    setMovies(data);
+                    return;
+                }
+                const fallbackData = await fetchCatalog('/api/videos/home?page=1');
+                if (isMounted && fallbackData.length > 0) {
+                    setMovies(fallbackData);
                 }
             } catch (err) {
                 console.error('Failed to load schedule movies:', err);
-                if (isMounted) setMovies([]);
+                if (isMounted && !cachedSchedule) setMovies([]);
             } finally {
                 if (isMounted) setLoading(false);
             }
@@ -55,6 +61,7 @@ export const SchedulePage: React.FC = () => {
 
         fetchScheduleMovies();
         return () => { isMounted = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const scheduledMovies = movies.filter((movie, index) => {
@@ -63,14 +70,6 @@ export const SchedulePage: React.FC = () => {
     });
 
     const displayMovies = scheduledMovies.length > 0 ? scheduledMovies : movies.slice(0, 12);
-
-    const getProxyUrl = (url: string | undefined, width: number) => {
-        if (!url) return '';
-        let cleanUrl = url;
-        if (url.startsWith('//')) cleanUrl = `https:${url}`;
-        else if (!url.startsWith('http')) cleanUrl = `https://${url}`;
-        return `/api/images/proxy?url=${encodeURIComponent(cleanUrl)}&width=${width}`;
-    };
 
     return (
         <Layout>
@@ -147,11 +146,14 @@ export const SchedulePage: React.FC = () => {
                                 <Link
                                     key={movie.id || movie.slug}
                                     to={`/phim/${movie.slug}`}
+                                    state={{ movie }}
+                                    onPointerEnter={() => prefetchMovieDetail(movie.slug, movie)}
+                                    onPointerDown={() => { seedMoviePreview(movie); prefetchMovieDetail(movie.slug, movie); }}
                                     className="group flex flex-col bg-[var(--bg-secondary)] rounded-2xl overflow-hidden border border-[var(--border-subtle)] hover:border-[var(--accent)]/40 transition-all duration-200 shadow-sm"
                                 >
                                     <div className="aspect-[2/3] relative overflow-hidden bg-[var(--bg-tertiary)]">
                                         <img
-                                            src={getProxyUrl(movie.thumbnail || movie.backdrop, 500)}
+                                            src={getProxiedImageUrl(movie.thumbnail || movie.backdrop, 360)}
                                             alt={movie.title}
                                             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                                             loading="lazy"

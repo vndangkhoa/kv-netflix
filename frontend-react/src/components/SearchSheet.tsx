@@ -5,25 +5,17 @@ import { GENRES } from '../constants';
 import { useLang } from '../context/LanguageContext';
 import { registerWebOSBackHandler } from '../hooks/useWebOS';
 import type { Movie } from '../types';
+import {
+    fetchCatalog,
+    getProxiedImageUrl,
+    prefetchMovieDetail,
+    seedMoviePreview,
+} from '../services/cache';
 
 interface SearchSheetProps {
     isOpen: boolean;
     onClose: () => void;
 }
-
-const getRawImageUrl = (url?: string) => {
-    if (!url) return '';
-    let clean = url;
-    if (clean.includes('{') && clean.includes('}')) {
-        try {
-            const parsed = JSON.parse(clean.substring(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
-            clean = parsed.original || parsed.poster || parsed.resize || clean;
-        } catch { /* ignore */ }
-    }
-    if (clean.startsWith('//')) return `https:${clean}`;
-    if (!clean.startsWith('http')) return `https://${clean}`;
-    return clean;
-};
 
 export const SearchSheet: React.FC<SearchSheetProps> = ({ isOpen, onClose }) => {
     const [query, setQuery] = useState('');
@@ -44,12 +36,9 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({ isOpen, onClose }) => 
         }
         setLoading(true);
         try {
-            const res = await fetch(`/api/videos/search?q=${encodeURIComponent(q.trim())}`);
-            if (res.ok) {
-                const data: Movie[] = (await res.json()) || [];
-                data.sort((a, b) => (b.year || 0) - (a.year || 0));
-                setSuggestions(data.slice(0, 8));
-            }
+            const data = await fetchCatalog(`/api/videos/search?q=${encodeURIComponent(q.trim())}`);
+            const sorted = [...data].sort((a, b) => (b.year || 0) - (a.year || 0));
+            setSuggestions(sorted.slice(0, 8));
         } catch {
             setSuggestions([]);
         } finally {
@@ -99,7 +88,8 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({ isOpen, onClose }) => 
     };
 
     const handleSelectMovie = (movie: Movie) => {
-        navigate(`/phim/${movie.slug}`);
+        seedMoviePreview(movie);
+        navigate(`/phim/${movie.slug}`, { state: { movie } });
         onClose();
         setQuery('');
         setSuggestions([]);
@@ -202,13 +192,17 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({ isOpen, onClose }) => 
                     ) : suggestions.length > 0 ? (
                         <div className="space-y-1">
                             {suggestions.map((movie, idx) => {
-                                const thumb = getRawImageUrl(movie.thumbnail || movie.backdrop);
+                                const thumb = getProxiedImageUrl(movie.thumbnail || movie.backdrop, 120);
                                 return (
                                     <button
                                         key={`${movie.id}-${idx}`}
                                         type="button"
                                         onClick={() => handleSelectMovie(movie)}
-                                        onMouseEnter={() => setHighlightIdx(idx)}
+                                        onMouseEnter={() => {
+                                            setHighlightIdx(idx);
+                                            prefetchMovieDetail(movie.slug, movie);
+                                        }}
+                                        onPointerDown={() => seedMoviePreview(movie)}
                                         className={`w-full flex items-center gap-3 p-2 rounded-2xl text-left transition-colors ${
                                             idx === highlightIdx
                                                 ? 'bg-[var(--bg-elevated)]'
@@ -218,7 +212,7 @@ export const SearchSheet: React.FC<SearchSheetProps> = ({ isOpen, onClose }) => 
                                         <div className="w-10 h-14 rounded-lg overflow-hidden bg-[var(--bg-tertiary)] shrink-0 flex items-center justify-center border border-[var(--border-subtle)]">
                                             {thumb ? (
                                                 <img
-                                                    src={`/api/images/proxy?url=${encodeURIComponent(thumb)}&width=120`}
+                                                    src={thumb}
                                                     alt=""
                                                     className="w-full h-full object-cover"
                                                     loading="lazy"

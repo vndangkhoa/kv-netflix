@@ -1,7 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Play, Image as ImageIcon } from 'lucide-react';
 import type { Movie } from '../types';
+import {
+    cleanMediaUrl,
+    getProxiedImageUrl,
+    prefetchMovieDetail,
+    prefetchWatchMovie,
+    seedMoviePreview,
+} from '../services/cache';
 
 const loadedImageCache = new Set<string>();
 
@@ -16,34 +23,48 @@ interface MovieCardProps {
 }
 
 export const MovieCard = ({ movie, className = '', isDragging = false, aspectRatio = 'poster', rank, linkTo = 'detail', priority = false }: MovieCardProps) => {
-    const getCleanUrl = (url?: string) => {
-        if (!url) return '';
-        if (url.includes('{') && url.includes('}')) {
-            try {
-                const start = url.indexOf('{');
-                const end = url.lastIndexOf('}');
-                const jsonStr = url.substring(start, end + 1);
-                const parsed = JSON.parse(jsonStr);
-                const path = parsed.original || parsed.poster || parsed.resize || '';
-                if (path) url = path;
-            } catch { /* ignore malformed JSON thumbnails */ }
+    const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const triggerPrefetch = useCallback(() => {
+        if (!movie?.slug) return;
+        if (linkTo === 'watch') {
+            prefetchWatchMovie(movie.slug, movie, movie.currentEpisode || 1);
+        } else {
+            prefetchMovieDetail(movie.slug, movie);
         }
-        if (url.startsWith('//')) return `https:${url}`;
-        if (!url.startsWith('http')) return `https://${url}`;
-        return url;
-    };
+    }, [linkTo, movie]);
+
+    const handlePointerEnter = useCallback(() => {
+        if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = setTimeout(() => {
+            triggerPrefetch();
+        }, 65);
+    }, [triggerPrefetch]);
+
+    const handlePointerLeave = useCallback(() => {
+        if (hoverTimerRef.current) {
+            clearTimeout(hoverTimerRef.current);
+            hoverTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+        };
+    }, []);
 
     const imageWidth = aspectRatio === 'landscape' ? 640 : 360;
-    const primaryRaw = getCleanUrl(aspectRatio === 'landscape' ? (movie.backdrop || movie.thumbnail) : (movie.thumbnail || movie.backdrop));
-    const secondaryRaw = getCleanUrl(aspectRatio === 'landscape' ? movie.thumbnail : movie.backdrop);
+    const primaryRaw = cleanMediaUrl(aspectRatio === 'landscape' ? (movie.backdrop || movie.thumbnail) : (movie.thumbnail || movie.backdrop));
+    const secondaryRaw = cleanMediaUrl(aspectRatio === 'landscape' ? movie.thumbnail : movie.backdrop);
 
     const candidates: string[] = [];
     if (primaryRaw) {
-        candidates.push(`/api/images/proxy?url=${encodeURIComponent(primaryRaw)}&width=${imageWidth}`);
+        candidates.push(getProxiedImageUrl(primaryRaw, imageWidth));
         candidates.push(primaryRaw);
     }
     if (secondaryRaw && secondaryRaw !== primaryRaw) {
-        candidates.push(`/api/images/proxy?url=${encodeURIComponent(secondaryRaw)}&width=${imageWidth}`);
+        candidates.push(getProxiedImageUrl(secondaryRaw, imageWidth));
         candidates.push(secondaryRaw);
     }
 
@@ -114,9 +135,16 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
         <div className={`group/card relative flex flex-col h-full ${className}`}>
             <Link
                 to={targetUrl}
+                state={{ movie }}
                 tabIndex={0}
+                onPointerEnter={handlePointerEnter}
+                onPointerLeave={handlePointerLeave}
+                onPointerDown={() => { seedMoviePreview(movie); triggerPrefetch(); }}
+                onTouchStart={() => { seedMoviePreview(movie); triggerPrefetch(); }}
                 onFocus={(e) => {
-                    e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    seedMoviePreview(movie);
+                    triggerPrefetch();
+                    e.currentTarget.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 }}
                 className={`block relative ${aspectClass} rounded-2xl overflow-hidden bg-[var(--bg-secondary)] border border-[var(--border-subtle)] shadow-sm group-hover/card:shadow-lg transition-all duration-300 tv-card-focus ${isDragging ? 'pointer-events-none' : ''}`}
                 draggable={false}
@@ -205,6 +233,10 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
             <div className="mt-2 text-left px-0.5 space-y-0.5">
                 <Link
                     to={targetUrl}
+                    state={{ movie }}
+                    onPointerEnter={handlePointerEnter}
+                    onPointerLeave={handlePointerLeave}
+                    onPointerDown={() => { seedMoviePreview(movie); triggerPrefetch(); }}
                     className="block font-semibold text-[var(--text-primary)] text-[13px] sm:text-sm leading-snug line-clamp-1 group-hover/card:text-[var(--accent)] transition-colors"
                     title={movie.title}
                 >

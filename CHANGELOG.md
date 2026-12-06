@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.0.0-42] - 2026-12-06
+### Improved
+- **Instant Thumbnail Navigation, Multi-Layer Caching & Fast-Start Playback**:
+  - **Backend SWR, Singleflight & Manifest Caching (`backend/internal/api/cache.go`, `handlers.go`)**: Added thread-safe stale-while-revalidate caches with singleflight request coalescing for `/api/videos/home` (5m fresh / 30m stale), `/api/videos/search` (3m fresh / 15m stale), `/api/videos/{slug}` (10m fresh / 60m stale), genres/countries (30m fresh), and rewritten HLS `.m3u8` manifests (`manifestCache`, 30s TTL with `X-KV-Cache` headers); added background warming of top-6 movie details and first-episode master/variant `.m3u8` playlists; invalidated caches cleanly on addon changes.
+  - **Backend HTTP Compression & Static Asset Headers (`backend/cmd/server/main.go`)**: Enabled gzip middleware across JSON, HTML, JS, CSS, SVG, M3U8, VTT, and WebManifest responses, plus `immutable` 1-year caching on `/assets/` and `no-cache` on `index.html` / `sw.js`.
+  - **Code Splitting & Bundle Isolation (`Home.tsx`, `Watch.tsx`, `vite.config.ts`)**: Decoupled `Home` from `WatchPage`/`hls.js`/`plyr` into manual `vendor-react`, `vendor-icons`, and `vendor-player` chunks (reducing main entry chunk from `736 KB` to `32.5 KB` / `11.7 KB` gzip) and switched Workbox `/api/videos/` runtime caching to `StaleWhileRevalidate`.
+  - **Instant Thumbnail Click & Predictive Prefetching (`frontend-react/src/services/cache.ts`, `MovieCard.tsx`, `Hero.tsx`, `MovieDetailPage.tsx`, `WatchPage.tsx`)**: Seeded clicked movie metadata via route state and preview cache so detail and watch stages paint immediately at frame 0 without blocking spinners; prefetched chunks, backdrops, movie details, and direct HLS probes on hover/touch intent, unified proxied image widths for 100% browser cache hits, and eliminated duplicate `/api/videos/{slug}` requests in `Watch.tsx`.
+  - **Faster Playback Startup & Next-Episode Pre-Warming (`useWatchMovie.ts`)**: Added `streamProbeMem` fast-path reuse, removed `Range` header from `.m3u8` probes so `hls.js` shares the cached manifest response, tuned `Hls` (`startFragPrefetch`, `abrEwmaDefaultEstimate`, tightened timeouts/retries), and added background Episode `N+1` stream pre-probing.
+
+### Changed
+- Bumped Docker container image tag and SPK package version to `1.0.0-42` (standalone SPK `1.0.0-0007`).
+
 ## [v1.0.0-41] - 2026-12-06
 ### Added
 - **Apple HIG 2026 Liquid Glass Web & PWA Redesign (`frontend-react`)**:

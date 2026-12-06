@@ -112,13 +112,12 @@ export default defineConfig({
           },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/videos/'),
-            handler: 'NetworkFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'kv-catalog-api-cache',
-              networkTimeoutSeconds: 5,
               expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 3600,
+                maxEntries: 200,
+                maxAgeSeconds: 1800,
               },
               cacheableResponse: {
                 statuses: [0, 200],
@@ -153,6 +152,21 @@ export default defineConfig({
   build: {
     target: ['es2015', 'chrome53'],
     cssTarget: ['chrome53'],
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/hls.js') || id.includes('node_modules/plyr')) {
+            return 'vendor-player';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
+        },
+      },
+    },
   },
   test: {
     globals: true,

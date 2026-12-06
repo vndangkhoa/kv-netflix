@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
     ArrowLeft, ChevronDown, ChevronUp, ChevronRight, SkipForward, SkipBack, X,
     Heart, Bookmark, Check, Upload,
@@ -9,7 +9,7 @@ import { useWatchMovie } from '../../hooks/useWatchMovie';
 import { usePiP } from '../../hooks/usePiP';
 import MovieRow from '../../components/MovieRow';
 import { Layout } from '../../components/Layout';
-import type { Movie, CastMember } from '../../types';
+import type { Movie, MovieDetail, CastMember } from '../../types';
 import 'plyr/dist/plyr.css';
 import Plyr from 'plyr';
 import { useLang } from '../../context/LanguageContext';
@@ -17,6 +17,15 @@ import { useMyList } from '../../hooks/useMyList';
 import { useAuth } from '../../context/AuthContext';
 import { syncAPI } from '../../api/client';
 import { registerWebOSBackHandler, WEBOS_KEY_CODES } from '../../hooks/useWebOS';
+import {
+    fetchCatalog,
+    getCachedCatalog,
+    getCachedMovieDetail,
+    getMoviePreview,
+    preprobeEpisodeStream,
+    prefetchMovieDetail,
+    seedMoviePreview,
+} from '../../services/cache';
 
 // Icons for the custom controls injected into the Plyr control bar
 const NEXT_EPISODE_ICON = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><line x1="19" x2="19" y1="5" y2="19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
@@ -116,12 +125,17 @@ const PlyrVideo = ({ ref, className, poster }: { ref: React.Ref<HTMLVideoElement
 };
 
 
-export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) => {
+export const WatchPage = ({ slug, episode, onMovieLoaded }: { slug: string; episode: string; onMovieLoaded?: (movie: MovieDetail) => void }) => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { t } = useLang();
     const [selectedServer, setSelectedServer] = useState<string>('');
     const [toast, setToast] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
     const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const previewMovie = (location.state as { movie?: Movie | MovieDetail } | null)?.movie ||
+        getCachedMovieDetail(slug) ||
+        getMoviePreview(slug);
 
     const showToast = useCallback((message: string) => {
         setToast({ message, visible: true });
@@ -137,13 +151,28 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
     }, [t.autoSwitchFaster, showToast]);
 
     const {
-        movie, loading, currentEpisode, setCurrentEpisode, videoRef,
+        movie: loadedMovie, loading, currentEpisode, setCurrentEpisode, videoRef,
         episodeEnded, videoActuallyEnded, hasNextEpisode, hasPrevEpisode,
         playNextEpisode, dismissEndScreen,
         source,
         buffering, playerError, retryStream, levels, currentLevel, selectQuality,
         subtitles, currentSubtitle, selectSubtitle, loadCustomSubtitle, toggleSubtitles,
-    } = useWatchMovie(slug, episode, selectedServer, setSelectedServer, handleAutoSwitched);
+    } = useWatchMovie(slug, episode, selectedServer, setSelectedServer, handleAutoSwitched, previewMovie);
+
+    const movie: MovieDetail | null = loadedMovie || (previewMovie ? {
+        ...previewMovie,
+        description: previewMovie.description || '',
+        episodes: (previewMovie as MovieDetail).episodes || [],
+    } : null);
+
+    const reportedHistoryKeyRef = useRef<string>('');
+    useEffect(() => {
+        if (!loadedMovie || !onMovieLoaded) return;
+        const key = `${slug}:${episode}:${loadedMovie.slug}`;
+        if (reportedHistoryKeyRef.current === key) return;
+        reportedHistoryKeyRef.current = key;
+        onMovieLoaded(loadedMovie);
+    }, [loadedMovie, onMovieLoaded, slug, episode]);
     const [expanded, setExpanded] = useState(false);
     const togglePiPRef = useRef<(() => Promise<void>) | null>(null);
     const { togglePiP } = usePiP(videoRef);
@@ -169,7 +198,10 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
     const [autoNext, setAutoNext] = useState(true);
     const [skipIntro, setSkipIntro] = useState(false);
     const [showScrollTop, setShowScrollTop] = useState(false);
-    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>([]);
+    const [recommendedMovies, setRecommendedMovies] = useState<Movie[]>(() => {
+        const cached = getCachedCatalog('/api/videos/home?page=1');
+        return cached ? cached.filter((m: Movie) => m.slug !== slug) : [];
+    });
     const [comments, setComments] = useState([
         { id: '1', user: 'Minh Tuấn', time: '1 giờ trước', text: 'Phim xem mượt nét căng, sub chuẩn quá ad ơi! Cảm ơn KV-Netflix!', likes: 12 },
         { id: '2', user: 'Ngọc Lan', time: '3 giờ trước', text: 'Diễn viên diễn xuất đỉnh thật sự, tập này cuốn quá không dứt ra được.', likes: 8 },
@@ -178,14 +210,21 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
     const [newComment, setNewComment] = useState('');
 
     useEffect(() => {
-        fetch('/api/videos/home?page=1')
-            .then(res => res.json())
+        let cancelled = false;
+        fetchCatalog('/api/videos/home?page=1', {
+            onRevalidate: (fresh) => {
+                if (!cancelled && Array.isArray(fresh)) {
+                    setRecommendedMovies(fresh.filter((m: Movie) => m.slug !== slug));
+                }
+            },
+        })
             .then(data => {
-                if (Array.isArray(data)) {
+                if (!cancelled && Array.isArray(data)) {
                     setRecommendedMovies(data.filter((m: Movie) => m.slug !== slug));
                 }
             })
             .catch(() => {});
+        return () => { cancelled = true; };
     }, [slug]);
 
     useEffect(() => {
@@ -1081,6 +1120,23 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                     const activeEpisode = currentServerEpisodes?.find(e => e.number === currentEpisode) || currentServerEpisodes?.[0];
                     const hasPlayableUrl = Boolean(activeEpisode?.url || activeEpisode?.embedUrl || activeEpisode?.embed_url);
 
+                    if (!loadedMovie && !hasPlayableUrl) {
+                        const stagePoster = getProxyUrl(movie.backdrop || movie.thumbnail, 1280);
+                        return (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
+                                {stagePoster && (
+                                    <img
+                                        src={stagePoster}
+                                        alt=""
+                                        aria-hidden="true"
+                                        className="w-full h-full object-cover opacity-55"
+                                    />
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-black/50" />
+                            </div>
+                        );
+                    }
+
                     if (!hasPlayableUrl && currentServerEpisodes.length === 0) {
                         return (
                             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
@@ -1581,6 +1637,8 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                         <button
                                             key={`${ep.number}-${selectedServer}`}
                                             type="button"
+                                            onPointerEnter={() => loadedMovie && preprobeEpisodeStream(slug, loadedMovie, ep.number, activeServer)}
+                                            onPointerDown={() => loadedMovie && preprobeEpisodeStream(slug, loadedMovie, ep.number, activeServer)}
                                             onClick={() => handleEpisodeClick(ep.number)}
                                             className={`min-h-[44px] py-2 px-2.5 rounded-xl text-xs font-semibold transition-colors border text-center tabular-nums ${
                                                 isCurrent
@@ -1741,6 +1799,9 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                     <Link
                                         key={rec.id || rec.slug}
                                         to={`/phim/${rec.slug}`}
+                                        state={{ movie: rec }}
+                                        onPointerEnter={() => prefetchMovieDetail(rec.slug, rec)}
+                                        onPointerDown={() => { seedMoviePreview(rec); prefetchMovieDetail(rec.slug, rec); }}
                                         className="flex items-center gap-3 group rounded-xl p-2 hover:bg-[var(--bg-tertiary)] transition-colors"
                                     >
                                         <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]">

@@ -1,9 +1,7 @@
-import { defaultTheme } from '../themes/default';
+import { DefaultHome } from '../themes/default/DefaultHome';
 
 const Home = () => {
-    const ThemeHome = defaultTheme.components.Home;
-
-    return <ThemeHome />;
+    return <DefaultHome />;
 };
 
 export default Home;

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Movie } from '../types';
 import { MovieCard } from './MovieCard';
 import { useLang } from '../context/LanguageContext';
+import { fetchCatalog, getCachedCatalog } from '../services/cache';
 
 interface MovieRowProps {
     rowId?: string;
@@ -46,12 +47,27 @@ function deduplicateMovies(list: Movie[], excludeIds?: Set<string>): Movie[] {
     return unique;
 }
 
-const rowFetchCache = new Map<string, Movie[]>();
-
 const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', cardAspect = 'poster', movies: manualMovies, excludeIds, onMoviesLoaded }: MovieRowProps) => {
     const { t } = useLang();
-    const [movies, setMovies] = useState<Movie[]>([]);
-    const [loading, setLoading] = useState(true);
+    const endpoint = searchQuery
+        ? `/api/videos/search?q=${encodeURIComponent(searchQuery)}`
+        : (category && category !== 'home')
+            ? `/api/videos/home?category=${category}`
+            : '/api/videos/home';
+
+    const cachedInitial = !manualMovies ? getCachedCatalog(endpoint) : null;
+    const [movies, setMovies] = useState<Movie[]>(() => {
+        if (!cachedInitial) return [];
+        let result = deduplicateMovies(cachedInitial, excludeIds);
+        result.sort((a, b) => (b.year || 0) - (a.year || 0));
+        if (limit && result.length > 0) result = result.slice(0, limit);
+        return result;
+    });
+    const [loading, setLoading] = useState(!manualMovies && !cachedInitial);
+    const [inView, setInView] = useState(() =>
+        !!manualMovies || !!cachedInitial || rowId === 'latestUpdates' || typeof IntersectionObserver === 'undefined'
+    );
+    const sectionWrapRef = useRef<HTMLDivElement>(null);
     const rowRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
     const isDown = useRef(false);
@@ -61,73 +77,65 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
     const prevRenderedKeysRef = useRef<string>('');
 
     useEffect(() => {
-        const fetchMovies = async () => {
+        if (inView || !sectionWrapRef.current || typeof IntersectionObserver === 'undefined') return;
+        const obs = new IntersectionObserver(
+            (entries) => {
+                if (entries.some(e => e.isIntersecting)) {
+                    setInView(true);
+                    obs.disconnect();
+                }
+            },
+            { rootMargin: '700px 0px' }
+        );
+        obs.observe(sectionWrapRef.current);
+        return () => obs.disconnect();
+    }, [inView]);
+
+    useEffect(() => {
+        if (!manualMovies && !inView) return;
+        let cancelled = false;
+
+        const applyData = (raw: Movie[], shouldSort: boolean) => {
+            if (cancelled) return;
+            let result = deduplicateMovies(raw, excludeIds);
+            if (shouldSort) {
+                result.sort((a, b) => (b.year || 0) - (a.year || 0));
+            }
+            if (limit && result.length > 0) {
+                result = result.slice(0, limit);
+            }
+            const keys = result.map(m => m.id || m.slug || m.title).join(',');
+            if (prevRenderedKeysRef.current !== keys) {
+                prevRenderedKeysRef.current = keys;
+                setMovies(result);
+            }
+            if (rowId && onMoviesLoaded && prevLoadedKeysRef.current !== keys) {
+                prevLoadedKeysRef.current = keys;
+                onMoviesLoaded(rowId, result);
+            }
+        };
+
+        const loadMovies = async () => {
             if (manualMovies) {
-                let result = deduplicateMovies(manualMovies, excludeIds);
-                if (rowId !== 'continueWatching') {
-                    result.sort((a, b) => (b.year || 0) - (a.year || 0));
-                }
-                if (limit && result.length > 0) {
-                    result = result.slice(0, limit);
-                }
-                const keys = result.map(m => m.id || m.slug || m.title).join(',');
-                if (prevRenderedKeysRef.current !== keys) {
-                    prevRenderedKeysRef.current = keys;
-                    setMovies(result);
-                }
+                applyData(manualMovies, rowId !== 'continueWatching');
                 setLoading(false);
-                if (rowId && onMoviesLoaded && prevLoadedKeysRef.current !== keys) {
-                    prevLoadedKeysRef.current = keys;
-                    onMoviesLoaded(rowId, result);
-                }
                 return;
             }
 
             try {
-                let endpoint = '';
-                if (searchQuery) {
-                    endpoint = `/api/videos/search?q=${encodeURIComponent(searchQuery)}`;
-                } else if (category && category !== 'home') {
-                    endpoint = `/api/videos/home?category=${category}`;
-                } else {
-                    endpoint = '/api/videos/home';
-                }
-
-                let data: Movie[];
-                if (rowFetchCache.has(endpoint)) {
-                    data = rowFetchCache.get(endpoint)!;
-                } else {
-                    const res = await fetch(endpoint);
-                    data = (await res.json()) || [];
-                    if (Array.isArray(data) && data.length > 0) {
-                        rowFetchCache.set(endpoint, data);
-                    }
-                }
-
-                let result = deduplicateMovies(data, excludeIds);
-                result.sort((a, b) => (b.year || 0) - (a.year || 0));
-
-                if (limit && result.length > 0) {
-                    result = result.slice(0, limit);
-                }
-
-                const keys = result.map(m => m.id || m.slug || m.title).join(',');
-                if (prevRenderedKeysRef.current !== keys) {
-                    prevRenderedKeysRef.current = keys;
-                    setMovies(result);
-                }
-                if (rowId && onMoviesLoaded && prevLoadedKeysRef.current !== keys) {
-                    prevLoadedKeysRef.current = keys;
-                    onMoviesLoaded(rowId, result);
-                }
+                const data = await fetchCatalog(endpoint, {
+                    onRevalidate: (fresh) => applyData(fresh, true),
+                });
+                applyData(data, true);
             } catch {
                 console.error(`Failed to fetch movies for row ${title}`);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
-        fetchMovies();
-    }, [category, searchQuery, limit, manualMovies, title, excludeIds, rowId, onMoviesLoaded]);
+        loadMovies();
+        return () => { cancelled = true; };
+    }, [endpoint, inView, limit, manualMovies, title, excludeIds, rowId, onMoviesLoaded]);
 
     const scroll = (direction: 'left' | 'right') => {
         if (rowRef.current) {
@@ -150,7 +158,7 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
         : 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-6';
 
     if (loading) return (
-        <div className="mb-8 space-y-3.5">
+        <div ref={sectionWrapRef} className="mb-8 space-y-3.5">
             <div className="h-6 w-44 bg-[var(--bg-tertiary)] rounded-lg animate-pulse" />
             {layout === 'row' ? (
                 <div className="flex gap-3 sm:gap-4 overflow-hidden">
@@ -208,7 +216,7 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
     if (movies.length === 0) return null;
 
     return (
-        <section className="mb-8 group/row relative">
+        <section ref={sectionWrapRef} className="mb-8 group/row relative">
             <div className="flex items-center justify-between gap-3 mb-3.5">
                 <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)]">
                     {title}

@@ -1,21 +1,35 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { Play, Heart, Check, Share2, MessageSquare, Star } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { MovieCard } from '../components/MovieCard';
 import { useMyList } from '../hooks/useMyList';
 import { useLang } from '../context/LanguageContext';
 import type { MovieDetail, Episode, Movie } from '../types';
+import {
+    fetchCatalog,
+    fetchMovieDetail,
+    getCachedCatalog,
+    getCachedMovieDetail,
+    getMoviePreview,
+    getProxiedImageUrl,
+    prefetchWatchMovie,
+    seedMoviePreview,
+} from '../services/cache';
 
 export const MovieDetailPage: React.FC = () => {
     const { slug } = useParams<{ slug: string }>();
     const navigate = useNavigate();
+    const location = useLocation();
     const { addToList, removeFromList, isSaved } = useMyList();
     const { lang } = useLang();
     const isVi = lang === 'vi';
 
-    const [movie, setMovie] = useState<MovieDetail | null>(null);
-    const [loading, setLoading] = useState(true);
+    const routeStateMovie = (location.state as { movie?: Movie } | null)?.movie;
+    const previewMovie = routeStateMovie || (slug ? getMoviePreview(slug) : null);
+
+    const [movie, setMovie] = useState<MovieDetail | null>(() => (slug ? getCachedMovieDetail(slug) : null));
+    const [loading, setLoading] = useState(() => !(slug && (getCachedMovieDetail(slug) || previewMovie)));
     const [activeTab, setActiveTab] = useState<'episodes' | 'gallery' | 'cast' | 'recommended'>('episodes');
     const [selectedSeason, setSelectedSeason] = useState('Phần 1');
     const [audioMode, setAudioMode] = useState<'vietsub' | 'longtieng'>('vietsub');
@@ -23,40 +37,58 @@ export const MovieDetailPage: React.FC = () => {
     const [commentText, setCommentText] = useState('');
     const [isSpoiler, setIsSpoiler] = useState(false);
     const [comments, setComments] = useState<{ id: string; text: string; spoiler: boolean }[]>([]);
-    const [recommended, setRecommended] = useState<Movie[]>([]);
+    const [recommended, setRecommended] = useState<Movie[]>(() => {
+        const cachedHome = getCachedCatalog('/api/videos/home?page=1');
+        return cachedHome ? cachedHome.slice(0, 12) : [];
+    });
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
         if (!slug) return;
-        setLoading(true);
+        let cancelled = false;
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
-        const fetchMovie = async () => {
+        if (routeStateMovie) {
+            seedMoviePreview(routeStateMovie);
+        }
+
+        const cachedDetail = getCachedMovieDetail(slug);
+        if (cachedDetail) {
+            setMovie(cachedDetail);
+            setLoading(false);
+        } else {
+            setMovie(null);
+            if (!previewMovie) setLoading(true);
+        }
+
+        const loadMovie = async () => {
             try {
-                const res = await fetch(`/api/videos/${slug}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setMovie(data);
-                }
+                const data = await fetchMovieDetail(slug, {
+                    onRevalidate: (fresh) => {
+                        if (!cancelled) setMovie(fresh);
+                    },
+                });
+                if (!cancelled) setMovie(data);
             } catch (err) {
                 console.error('Failed to load movie details:', err);
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
-        const fetchRecommended = async () => {
+        const loadRecommended = async () => {
             try {
-                const res = await fetch('/api/videos/home?page=1');
-                if (res.ok) {
-                    const data = await res.json();
-                    setRecommended(Array.isArray(data) ? data.slice(0, 12) : []);
+                const data = await fetchCatalog('/api/videos/home?page=1');
+                if (!cancelled && Array.isArray(data)) {
+                    setRecommended(data.slice(0, 12));
                 }
             } catch { /* ignore */ }
         };
 
-        fetchMovie();
-        fetchRecommended();
+        loadMovie();
+        loadRecommended();
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slug]);
 
     const rawEpisodes: Episode[] = useMemo(() => movie?.episodes || [], [movie?.episodes]);
@@ -110,24 +142,42 @@ export const MovieDetailPage: React.FC = () => {
         return Array.from(uniqueMap.values()).sort((a, b) => a.number - b.number);
     }, [rawEpisodes, audioMode, hasDubbed, hasVietsub]);
 
-    const saved = movie ? isSaved(movie.id) : false;
+    const activeMovie: MovieDetail | null = movie || (previewMovie ? {
+        ...previewMovie,
+        description: previewMovie.description || '',
+        episodes: [],
+    } : null);
+    const isHydratingEpisodes = !movie && !!activeMovie;
+
+    const saved = activeMovie ? isSaved(activeMovie.id) : false;
     const firstEp = displayedEpisodes.length > 0
         ? displayedEpisodes[0].number
         : (uniqueEpisodes.length > 0 ? uniqueEpisodes[0].number : 1);
-    const backdropUrl = movie ? (movie.backdrop || movie.thumbnail || '') : '';
-    const posterUrl = movie ? (movie.thumbnail || movie.backdrop || '') : '';
+    const rawBackdrop = activeMovie ? (activeMovie.backdrop || activeMovie.thumbnail || '') : '';
+    const rawPoster = activeMovie ? (activeMovie.thumbnail || activeMovie.backdrop || '') : '';
+    const backdropUrl = getProxiedImageUrl(rawBackdrop, 1280);
+    const posterUrl = getProxiedImageUrl(rawPoster, 360);
+
+    // Pre-warm player bundle + first episode manifest/stream once full detail arrives
+    useEffect(() => {
+        if (!movie || !slug) return;
+        const timer = setTimeout(() => {
+            prefetchWatchMovie(slug, movie, firstEp);
+        }, 120);
+        return () => clearTimeout(timer);
+    }, [movie, slug, firstEp]);
 
     const handleToggleSave = () => {
-        if (!movie) return;
-        if (saved) removeFromList(movie.id);
-        else addToList(movie);
+        if (!activeMovie) return;
+        if (saved) removeFromList(activeMovie.id);
+        else addToList(activeMovie);
     };
 
     const handleShare = () => {
-        if (!movie) return;
+        if (!activeMovie) return;
         if (navigator.share) {
             navigator.share({
-                title: movie.title,
+                title: activeMovie.title,
                 url: window.location.href,
             }).catch(() => {});
         } else {
@@ -137,11 +187,11 @@ export const MovieDetailPage: React.FC = () => {
         }
     };
 
-    const genreList = movie?.genre
-        ? movie.genre.split(',').map(g => g.trim()).filter(Boolean)
+    const genreList = activeMovie?.genre
+        ? activeMovie.genre.split(',').map(g => g.trim()).filter(Boolean)
         : ['Chính kịch', 'Tình Cảm'];
 
-    if (loading) {
+    if (loading && !activeMovie) {
         return (
             <Layout fullBleedHero>
                 <div className="min-h-screen flex items-center justify-center bg-[var(--bg-primary)]">
@@ -151,7 +201,7 @@ export const MovieDetailPage: React.FC = () => {
         );
     }
 
-    if (!movie) {
+    if (!activeMovie) {
         return (
             <Layout>
                 <div className="min-h-[70vh] flex flex-col items-center justify-center bg-[var(--bg-primary)] text-[var(--text-primary)] px-4 text-center">
@@ -170,6 +220,8 @@ export const MovieDetailPage: React.FC = () => {
         );
     }
 
+    const displayMovie = activeMovie;
+
     return (
         <Layout fullBleedHero>
             <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] pb-16">
@@ -181,6 +233,9 @@ export const MovieDetailPage: React.FC = () => {
                                 src={backdropUrl}
                                 alt=""
                                 aria-hidden="true"
+                                onError={(e) => {
+                                    if (rawBackdrop && e.currentTarget.src !== rawBackdrop) e.currentTarget.src = rawBackdrop;
+                                }}
                                 className="w-full h-full object-cover object-top sm:object-center opacity-70"
                             />
                             <div className="absolute top-0 left-0 right-0 h-28 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
@@ -197,30 +252,33 @@ export const MovieDetailPage: React.FC = () => {
                             <div className="relative aspect-[2/3] w-44 sm:w-56 lg:w-full max-w-[260px] mx-auto rounded-2xl overflow-hidden shadow-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)]">
                                 <img
                                     src={posterUrl}
-                                    alt={movie.title}
+                                    alt={displayMovie.title}
+                                    onError={(e) => {
+                                        if (rawPoster && e.currentTarget.src !== rawPoster) e.currentTarget.src = rawPoster;
+                                    }}
                                     className="w-full h-full object-cover"
                                 />
-                                {movie.quality && (
+                                {displayMovie.quality && (
                                     <span className="absolute top-2.5 left-2.5 bg-black/75 px-2 py-0.5 rounded-md text-[11px] font-semibold text-white border border-white/10">
-                                        {movie.quality}
+                                        {displayMovie.quality}
                                     </span>
                                 )}
                             </div>
 
                             <div className="text-center lg:text-left space-y-1">
                                 <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-                                    {movie.title}
+                                    {displayMovie.title}
                                 </h1>
                                 <p className="text-sm font-medium text-[var(--accent)]">
-                                    {movie.original_title || movie.title}
+                                    {displayMovie.original_title || displayMovie.title}
                                 </p>
                             </div>
 
                             {/* Metadata Badges */}
                             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 text-xs font-medium tabular-nums">
-                                <span className="tag-imdb">{movie.rating || '7.8'}</span>
+                                <span className="tag-imdb">{displayMovie.rating || '7.8'}</span>
                                 <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-md text-[var(--text-secondary)]">
-                                    {movie.year || 2026}
+                                    {displayMovie.year || 2026}
                                 </span>
                                 <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-md text-[var(--text-secondary)]">
                                     {selectedSeason}
@@ -249,11 +307,13 @@ export const MovieDetailPage: React.FC = () => {
                                 <div className="inline-flex items-center gap-2 bg-emerald-500/12 border border-emerald-500/25 text-emerald-500 dark:text-emerald-400 text-xs font-semibold px-3 py-1.5 rounded-full">
                                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                     <span>
-                                        {uniqueEpisodes.length <= 1
-                                            ? (isVi ? 'Phim trọn bộ' : 'Full Movie')
-                                            : movie.quality?.toLowerCase().includes('hoàn tất')
-                                                ? `${isVi ? 'Hoàn thành' : 'Completed'}: ${uniqueEpisodes.length} ${isVi ? 'tập' : 'eps'}`
-                                                : `${isVi ? 'Đang phát sóng: Tập' : 'Airing: Ep'} ${uniqueEpisodes.length}`}
+                                        {isHydratingEpisodes
+                                            ? (isVi ? 'Đang tải tập...' : 'Loading episodes...')
+                                            : uniqueEpisodes.length <= 1
+                                                ? (isVi ? 'Phim trọn bộ' : 'Full Movie')
+                                                : displayMovie.quality?.toLowerCase().includes('hoàn tất')
+                                                    ? `${isVi ? 'Hoàn thành' : 'Completed'}: ${uniqueEpisodes.length} ${isVi ? 'tập' : 'eps'}`
+                                                    : `${isVi ? 'Đang phát sóng: Tập' : 'Airing: Ep'} ${uniqueEpisodes.length}`}
                                     </span>
                                 </div>
                             </div>
@@ -265,7 +325,7 @@ export const MovieDetailPage: React.FC = () => {
                                 </h2>
                                 <p
                                     className="text-sm leading-relaxed text-[var(--text-secondary)] max-h-40 overflow-y-auto pr-1"
-                                    dangerouslySetInnerHTML={{ __html: movie.description || (isVi ? 'Chưa có thông tin giới thiệu.' : 'No synopsis available.') }}
+                                    dangerouslySetInnerHTML={{ __html: displayMovie.description || (isHydratingEpisodes ? (isVi ? 'Đang tải thông tin chi tiết...' : 'Loading details...') : (isVi ? 'Chưa có thông tin giới thiệu.' : 'No synopsis available.')) }}
                                 />
                             </div>
 
@@ -273,15 +333,15 @@ export const MovieDetailPage: React.FC = () => {
                             <div className="divide-y divide-[var(--separator)] pt-2 border-t border-[var(--separator)] text-xs sm:text-sm">
                                 <div className="flex justify-between py-2.5 gap-3">
                                     <span className="text-[var(--text-muted)]">{isVi ? 'Thời lượng' : 'Runtime'}</span>
-                                    <span className="text-[var(--text-primary)] font-medium tabular-nums">{movie.time || `${movie.duration || 45}m`}</span>
+                                    <span className="text-[var(--text-primary)] font-medium tabular-nums">{displayMovie.time || `${displayMovie.duration || 45}m`}</span>
                                 </div>
                                 <div className="flex justify-between py-2.5 gap-3">
                                     <span className="text-[var(--text-muted)]">{isVi ? 'Quốc gia' : 'Country'}</span>
-                                    <span className="text-[var(--text-primary)] font-medium">{movie.country || 'N/A'}</span>
+                                    <span className="text-[var(--text-primary)] font-medium">{displayMovie.country || 'N/A'}</span>
                                 </div>
                                 <div className="flex justify-between py-2.5 gap-3">
                                     <span className="text-[var(--text-muted)]">{isVi ? 'Đạo diễn' : 'Director'}</span>
-                                    <span className="text-[var(--text-primary)] font-medium text-right">{movie.director || (isVi ? 'Đang cập nhật' : 'Updating')}</span>
+                                    <span className="text-[var(--text-primary)] font-medium text-right">{displayMovie.director || (isVi ? 'Đang cập nhật' : 'Updating')}</span>
                                 </div>
                             </div>
                         </aside>
@@ -293,7 +353,9 @@ export const MovieDetailPage: React.FC = () => {
                                 <div className="flex flex-wrap items-center gap-2.5">
                                     <button
                                         type="button"
-                                        onClick={() => navigate(`/watch/${movie.slug}/${firstEp}`)}
+                                        onPointerEnter={() => prefetchWatchMovie(displayMovie.slug, displayMovie, firstEp)}
+                                        onPointerDown={() => prefetchWatchMovie(displayMovie.slug, displayMovie, firstEp)}
+                                        onClick={() => navigate(`/watch/${displayMovie.slug}/${firstEp}`, { state: { movie: displayMovie } })}
                                         className="min-h-[46px] px-6 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-semibold text-sm inline-flex items-center gap-2.5 shadow-md transition-colors active:scale-95"
                                     >
                                         <Play className="w-4 h-4 fill-current" />
@@ -333,7 +395,7 @@ export const MovieDetailPage: React.FC = () => {
 
                                 <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] tabular-nums">
                                     <Star size={14} className="fill-[var(--accent)] text-[var(--accent)]" />
-                                    <span>{movie.rating || '9.0'}</span>
+                                    <span>{displayMovie.rating || '9.0'}</span>
                                     <span className="text-[var(--text-muted)] font-normal">/ 10</span>
                                 </div>
                             </div>
@@ -429,26 +491,35 @@ export const MovieDetailPage: React.FC = () => {
                                         </div>
 
                                         <div className={`grid ${isCompact ? 'grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2' : 'grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5'}`}>
-                                            {displayedEpisodes.map((ep) => (
+                                            {isHydratingEpisodes && (
+                                                [...Array(8)].map((_, idx) => (
+                                                    <div key={idx} className="min-h-[44px] rounded-xl bg-[var(--bg-tertiary)] animate-pulse" />
+                                                ))
+                                            )}
+                                            {!isHydratingEpisodes && displayedEpisodes.map((ep) => (
                                                 <button
                                                     key={ep.number}
                                                     type="button"
-                                                    onClick={() => navigate(`/watch/${movie.slug}/${ep.number}`)}
+                                                    onPointerEnter={() => prefetchWatchMovie(displayMovie.slug, displayMovie, ep.number)}
+                                                    onPointerDown={() => prefetchWatchMovie(displayMovie.slug, displayMovie, ep.number)}
+                                                    onClick={() => navigate(`/watch/${displayMovie.slug}/${ep.number}`, { state: { movie: displayMovie } })}
                                                     className="min-h-[44px] bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] text-[var(--text-primary)] font-semibold py-2 px-3 rounded-xl border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors tabular-nums"
                                                 >
                                                     <Play className="w-3.5 h-3.5 fill-current opacity-70" />
                                                     <span>{isVi ? 'Tập' : 'Ep'} {ep.number}</span>
                                                 </button>
                                             ))}
-                                            {displayedEpisodes.length === 0 && rawEpisodes.length > 0 && (
+                                            {!isHydratingEpisodes && displayedEpisodes.length === 0 && rawEpisodes.length > 0 && (
                                                 <div className="col-span-full text-center py-6 text-sm text-[var(--text-muted)]">
                                                     {isVi ? 'Chưa có tập phim cho tùy chọn này.' : 'No episodes available for this audio option.'}
                                                 </div>
                                             )}
-                                            {displayedEpisodes.length === 0 && rawEpisodes.length === 0 && (
+                                            {!isHydratingEpisodes && displayedEpisodes.length === 0 && rawEpisodes.length === 0 && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => navigate(`/watch/${movie.slug}/1`)}
+                                                    onPointerEnter={() => prefetchWatchMovie(displayMovie.slug, displayMovie, 1)}
+                                                    onPointerDown={() => prefetchWatchMovie(displayMovie.slug, displayMovie, 1)}
+                                                    onClick={() => navigate(`/watch/${displayMovie.slug}/1`, { state: { movie: displayMovie } })}
                                                     className="min-h-[44px] bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] text-[var(--text-primary)] font-semibold py-3 px-4 rounded-xl border border-[var(--border-subtle)] flex items-center justify-center gap-2 text-sm transition-colors col-span-2"
                                                 >
                                                     <Play className="w-4 h-4 fill-current" />
@@ -473,8 +544,8 @@ export const MovieDetailPage: React.FC = () => {
                                 {/* Tab 3: Cast */}
                                 {activeTab === 'cast' && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                        {(movie.castDetails && movie.castDetails.length > 0) ? (
-                                            movie.castDetails.map((actor, idx) => {
+                                        {(displayMovie.castDetails && displayMovie.castDetails.length > 0) ? (
+                                            displayMovie.castDetails.map((actor, idx) => {
                                                 const actorSlug = actor.slug || actor.name.toLowerCase().replace(/\s+/g, '-');
                                                 return (
                                                     <Link
@@ -502,8 +573,8 @@ export const MovieDetailPage: React.FC = () => {
                                                     </Link>
                                                 );
                                             })
-                                        ) : movie.cast && movie.cast.length > 0 ? (
-                                            movie.cast.map((actor, idx) => (
+                                        ) : displayMovie.cast && displayMovie.cast.length > 0 ? (
+                                            displayMovie.cast.map((actor, idx) => (
                                                 <Link
                                                     key={idx}
                                                     to={`/dien-vien/${encodeURIComponent(actor.toLowerCase().replace(/\s+/g, '-'))}`}
