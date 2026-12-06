@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 
-type Theme = 'dark' | 'light';
+export type ThemePreference = 'dark' | 'light' | 'system';
+export type ResolvedTheme = 'dark' | 'light';
 export type AccentTheme = 'golden' | 'crimson' | 'cyan';
 export type LayoutTheme = 'new' | 'classic';
 
 interface ThemeContextType {
-    theme: Theme;
+    theme: ResolvedTheme;
+    themePreference: ThemePreference;
     accentTheme: AccentTheme;
     layoutTheme: LayoutTheme;
     toggleTheme: () => void;
-    setTheme: (theme: Theme) => void;
+    setTheme: (theme: ThemePreference) => void;
     toggleAccentTheme: () => void;
     setAccentTheme: (accent: AccentTheme) => void;
     toggleLayoutTheme: () => void;
@@ -28,11 +30,16 @@ function isTVUserAgent(): boolean {
     return ua.includes('web0s') || ua.includes('webos') || ua.includes('smarttv') || ua.includes('tizen') || ua.includes('googletv') || ua.includes('androidtv') || ua.includes('hbbtv');
 }
 
-function getInitialTheme(): Theme {
+function getSystemTheme(): ResolvedTheme {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark';
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function getInitialPreference(): ThemePreference {
     if (isTVUserAgent()) return 'dark';
     try {
         const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored === 'light' || stored === 'dark') return stored;
+        if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
     } catch { /* ignore */ }
     return 'dark';
 }
@@ -54,15 +61,22 @@ function getInitialLayoutTheme(): LayoutTheme {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-    const [theme, setThemeState] = useState<Theme>(getInitialTheme);
+    const [themePreference, setThemePreference] = useState<ThemePreference>(getInitialPreference);
+    const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
     const [accentTheme, setAccentThemeState] = useState<AccentTheme>(getInitialAccentTheme);
     const [layoutTheme, setLayoutThemeState] = useState<LayoutTheme>(getInitialLayoutTheme);
 
-    const setTheme = useCallback((newTheme: Theme) => {
-        const targetTheme = isTVUserAgent() ? 'dark' : newTheme;
-        setThemeState(targetTheme);
+    const theme: ResolvedTheme = isTVUserAgent()
+        ? 'dark'
+        : themePreference === 'system'
+            ? systemTheme
+            : themePreference;
+
+    const setTheme = useCallback((newTheme: ThemePreference) => {
+        const target = isTVUserAgent() ? 'dark' : newTheme;
+        setThemePreference(target);
         try {
-            localStorage.setItem(STORAGE_KEY, targetTheme);
+            localStorage.setItem(STORAGE_KEY, target);
         } catch { /* ignore */ }
     }, []);
 
@@ -94,47 +108,56 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setLayoutTheme(layoutTheme === 'new' ? 'classic' : 'new');
     }, [layoutTheme, setLayoutTheme]);
 
-    // Apply theme class to document
+    // Listen for system theme changes
+    useEffect(() => {
+        if (isTVUserAgent() || typeof window.matchMedia !== 'function') return;
+        const mq = window.matchMedia('(prefers-color-scheme: light)');
+        const handler = (e: MediaQueryListEvent) => {
+            setSystemTheme(e.matches ? 'light' : 'dark');
+        };
+        mq.addEventListener('change', handler);
+        return () => mq.removeEventListener('change', handler);
+    }, []);
+
+    // Apply theme class and PWA theme-color meta tag
     useEffect(() => {
         const root = document.documentElement;
-        root.classList.remove('light');
-        root.classList.add('dark');
-        if (theme === 'light' && !isTVUserAgent()) {
-            root.classList.remove('dark');
-            root.classList.add('light');
-        }
+        root.classList.remove('light', 'dark');
+        root.classList.add(theme);
+
+        const bg = theme === 'light' ? '#F5F5F7' : '#0B0C10';
+        document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+            meta.setAttribute('content', bg);
+        });
     }, [theme]);
 
-    // Apply accent theme class to document
+    // Apply accent theme class
     useEffect(() => {
         const root = document.documentElement;
         root.classList.remove('accent-golden', 'accent-crimson', 'accent-cyan');
         root.classList.add(`accent-${accentTheme}`);
     }, [accentTheme]);
 
-    // Apply layout theme class to document
+    // Apply layout theme class
     useEffect(() => {
         const root = document.documentElement;
         root.classList.remove('layout-new', 'layout-classic');
         root.classList.add(`layout-${layoutTheme}`);
     }, [layoutTheme]);
 
-    // Listen for system theme changes (desktop only)
-    useEffect(() => {
-        if (isTVUserAgent()) return;
-        const mq = window.matchMedia('(prefers-color-scheme: dark)');
-        const handler = (e: MediaQueryListEvent) => {
-            const stored = localStorage.getItem(STORAGE_KEY);
-            if (!stored) {
-                setThemeState(e.matches ? 'dark' : 'light');
-            }
-        };
-        mq.addEventListener('change', handler);
-        return () => mq.removeEventListener('change', handler);
-    }, []);
-
     return (
-        <ThemeContext.Provider value={{ theme, accentTheme, layoutTheme, toggleTheme, setTheme, toggleAccentTheme, setAccentTheme, toggleLayoutTheme, setLayoutTheme }}>
+        <ThemeContext.Provider value={{
+            theme,
+            themePreference,
+            accentTheme,
+            layoutTheme,
+            toggleTheme,
+            setTheme,
+            toggleAccentTheme,
+            setAccentTheme,
+            toggleLayoutTheme,
+            setLayoutTheme,
+        }}>
             {children}
         </ThemeContext.Provider>
     );

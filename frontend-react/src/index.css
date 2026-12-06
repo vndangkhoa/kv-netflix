@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root, .dark, html {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   font-synthesis: none;
@@ -11,109 +11,180 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: dark;
-  --bg-primary: #191b24;
-  --bg-secondary: #202331;
-  --bg-tertiary: #282b3a;
-  --bg-elevated: #2f3346;
-  --bg-overlay: rgba(0, 0, 0, 0.85);
-  --bg-badge: rgba(0, 0, 0, 0.6);
-  --bg-badge-hover: rgba(0, 0, 0, 0.7);
-  --bg-scroll-fade: #191b24;
-  --bg-3: #2f3346;
-  --bg-4: #3e435c;
-  --bg-5: #535d8e;
-  --footer-bg: #0f111a;
-  --text-primary: #ffffff;
-  --text-secondary: #d1d5db;
-  --text-muted: #9ca3af;
-  --text-dim: #6b7280;
-  --text-on-image: #ffffff;
-  --text-on-image-dim: #d1d5db;
-  --border-primary: rgba(255, 255, 255, 0.1);
-  --border-subtle: rgba(255, 255, 255, 0.05);
-  --gradient-mask: #202331;
-  --accent: #ffd875;
-  --accent-hover: #fecf59;
-  --accent-bg: rgba(255, 216, 117, 0.15);
-  --accent-bg-hover: rgba(255, 216, 117, 0.25);
-  --accent-contrast: #191b24;
-  --accent-glow: rgba(255, 216, 117, 0.4);
-  --accent-glow-soft: rgba(255, 216, 117, 0.25);
-  --accent-glow-faint: rgba(255, 216, 117, 0.12);
+
+  /* Semantic surfaces — Dark Cinema (Apple TV+) */
+  --bg-primary: #0B0C10;
+  --bg-secondary: #14161D;
+  --bg-tertiary: #1D202A;
+  --bg-elevated: #262A37;
+  --bg-overlay: rgba(8, 9, 13, 0.78);
+  --bg-badge: rgba(11, 12, 16, 0.72);
+  --bg-badge-hover: rgba(11, 12, 16, 0.86);
+  --bg-scroll-fade: #0B0C10;
+  --bg-2: #14161D;
+  --bg-3: #1D202A;
+  --bg-4: #262A37;
+  --bg-5: #363C4E;
+  --footer-bg: #08090D;
+
+  /* Semantic foregrounds (WCAG AA compliant) */
+  --text-primary: #F5F5F7;
+  --text-secondary: #B8BDC9;
+  --text-muted: #8E95A6;
+  --text-dim: #7B8294;
+  --text-base: #8E95A6;
+  --text-on-image: #F5F5F7;
+  --text-on-image-dim: #D1D5E0;
+
+  /* Separators & borders */
+  --border-primary: rgba(255, 255, 255, 0.12);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --separator: rgba(255, 255, 255, 0.09);
+  --gradient-mask: #14161D;
+
+  /* Brand accent — Warm Cinema Gold */
+  --accent: #F5C451;
+  --accent-hover: #FFD56B;
+  --accent-bg: rgba(245, 196, 81, 0.14);
+  --accent-bg-hover: rgba(245, 196, 81, 0.24);
+  --accent-contrast: #0B0C10;
+  --primary-button-text: #0B0C10;
+  --accent-glow: rgba(245, 196, 81, 0.35);
+  --accent-glow-soft: rgba(245, 196, 81, 0.22);
+  --accent-glow-faint: rgba(245, 196, 81, 0.10);
+
+  /* Functional-layer Liquid Glass tokens */
+  --glass-bg: rgba(20, 22, 30, 0.72);
+  --glass-clear-bg: rgba(12, 14, 20, 0.46);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-specular: rgba(255, 255, 255, 0.11);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
-/* Golden yellowness accent (KV-Netflix signature theme) */
+/* Golden accent (KV-Netflix signature) */
 html.accent-golden, :root.accent-golden, .accent-golden {
-  --accent: #ffd875;
-  --accent-hover: #fecf59;
-  --accent-bg: rgba(255, 216, 117, 0.15);
-  --accent-bg-hover: rgba(255, 216, 117, 0.25);
-  --accent-contrast: #191b24;
-  --accent-glow: rgba(255, 216, 117, 0.4);
-  --accent-glow-soft: rgba(255, 216, 117, 0.25);
-  --accent-glow-faint: rgba(255, 216, 117, 0.12);
+  --accent: #F5C451;
+  --accent-hover: #FFD56B;
+  --accent-bg: rgba(245, 196, 81, 0.14);
+  --accent-bg-hover: rgba(245, 196, 81, 0.24);
+  --accent-contrast: #0B0C10;
+  --primary-button-text: #0B0C10;
+  --accent-glow: rgba(245, 196, 81, 0.35);
+  --accent-glow-soft: rgba(245, 196, 81, 0.22);
+  --accent-glow-faint: rgba(245, 196, 81, 0.10);
 }
 
-/* Crimson accent (classic Netflix theme) */
+/* Crimson accent */
 html.accent-crimson, :root.accent-crimson, .accent-crimson {
-  --accent: #e50914;
-  --accent-hover: #f40b17;
-  --accent-bg: rgba(229, 9, 20, 0.1);
-  --accent-bg-hover: rgba(229, 9, 20, 0.25);
-  --accent-contrast: #ffffff;
+  --accent: #FF453A;
+  --accent-hover: #FF6961;
+  --accent-bg: rgba(255, 69, 58, 0.14);
+  --accent-bg-hover: rgba(255, 69, 58, 0.24);
+  --accent-contrast: #FFFFFF;
+  --primary-button-text: #FFFFFF;
+  --accent-glow: rgba(255, 69, 58, 0.35);
+  --accent-glow-soft: rgba(255, 69, 58, 0.22);
+  --accent-glow-faint: rgba(255, 69, 58, 0.10);
 }
 
-/* Cyan accent (legacy pre-v8 theme) */
+/* Cyan accent */
 html.accent-cyan, :root.accent-cyan, .accent-cyan {
-  --accent: #06b6d4;
-  --accent-hover: #22d3ee;
-  --accent-bg: rgba(6, 182, 212, 0.1);
-  --accent-bg-hover: rgba(6, 182, 212, 0.25);
-  --accent-contrast: #ffffff;
+  --accent: #32ADE6;
+  --accent-hover: #5AC8FA;
+  --accent-bg: rgba(50, 173, 230, 0.14);
+  --accent-bg-hover: rgba(50, 173, 230, 0.24);
+  --accent-contrast: #0B0C10;
+  --primary-button-text: #0B0C10;
+  --accent-glow: rgba(50, 173, 230, 0.35);
+  --accent-glow-soft: rgba(50, 173, 230, 0.22);
+  --accent-glow-faint: rgba(50, 173, 230, 0.10);
 }
 
-/* Light theme */
-:root.light {
-  --bg-primary: #f5f5f5;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f0f0f0;
-  --bg-elevated: #e5e5e5;
-  --bg-overlay: rgba(0, 0, 0, 0.6);
-  --bg-badge: rgba(0, 0, 0, 0.55);
-  --bg-badge-hover: rgba(0, 0, 0, 0.65);
-  --bg-scroll-fade: #f5f5f5;
-  --text-primary: #111111;
-  --text-secondary: #374151;
-  --text-muted: #6b7280;
-  --text-dim: #9ca3af;
-  --text-on-image: #ffffff;
-  --text-on-image-dim: #d1d5db;
-  --border-primary: rgba(0, 0, 0, 0.1);
-  --border-subtle: rgba(0, 0, 0, 0.05);
-  --gradient-mask: #ffffff;
-  --accent: #e50914;
-  --accent-hover: #b80710;
-  --accent-bg: rgba(229, 9, 20, 0.08);
-  --accent-bg-hover: rgba(229, 9, 20, 0.18);
-  --accent-contrast: #ffffff;
+/* Light theme — Apple Studio Paper */
+:root.light, html.light {
+  color-scheme: light;
+  --bg-primary: #F5F5F7;
+  --bg-secondary: #FFFFFF;
+  --bg-tertiary: #EAEAF0;
+  --bg-elevated: #DFDFE8;
+  --bg-overlay: rgba(15, 16, 22, 0.52);
+  --bg-badge: rgba(11, 12, 16, 0.72);
+  --bg-badge-hover: rgba(11, 12, 16, 0.86);
+  --bg-scroll-fade: #F5F5F7;
+  --bg-2: #FFFFFF;
+  --bg-3: #EAEAF0;
+  --bg-4: #DFDFE8;
+  --bg-5: #C8C8D4;
+  --footer-bg: #EBEBF0;
+
+  --text-primary: #1D1D1F;
+  --text-secondary: #48484E;
+  --text-muted: #63636B;
+  --text-dim: #767680;
+  --text-base: #63636B;
+  --text-on-image: #F5F5F7;
+  --text-on-image-dim: #D1D5E0;
+
+  --border-primary: rgba(0, 0, 0, 0.12);
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --separator: rgba(0, 0, 0, 0.08);
+  --gradient-mask: #FFFFFF;
+
+  --accent: #B57A00;
+  --accent-hover: #966400;
+  --accent-bg: rgba(181, 122, 0, 0.11);
+  --accent-bg-hover: rgba(181, 122, 0, 0.19);
+  --accent-contrast: #FFFFFF;
+  --primary-button-text: #FFFFFF;
+  --accent-glow: rgba(181, 122, 0, 0.25);
+  --accent-glow-soft: rgba(181, 122, 0, 0.16);
+  --accent-glow-faint: rgba(181, 122, 0, 0.08);
+
+  --glass-bg: rgba(248, 248, 252, 0.80);
+  --glass-clear-bg: rgba(255, 255, 255, 0.56);
+  --glass-border: rgba(0, 0, 0, 0.09);
+  --glass-specular: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.06);
 }
 
-/* Crimson accent (light mode) */
 html.accent-crimson.light, html.light.accent-crimson {
-  --accent: #e50914;
-  --accent-hover: #b80710;
-  --accent-bg: rgba(229, 9, 20, 0.08);
-  --accent-bg-hover: rgba(229, 9, 20, 0.18);
-  --accent-contrast: #ffffff;
+  --accent: #D70015;
+  --accent-hover: #B20011;
+  --accent-bg: rgba(215, 0, 21, 0.10);
+  --accent-bg-hover: rgba(215, 0, 21, 0.18);
+  --accent-contrast: #FFFFFF;
+  --primary-button-text: #FFFFFF;
 }
 
-/* Cyan accent (light mode) */
 html.accent-cyan.light, html.light.accent-cyan {
-  --accent: #0891b2;
-  --accent-hover: #0e7490;
-  --accent-bg: rgba(8, 145, 178, 0.08);
-  --accent-bg-hover: rgba(8, 145, 178, 0.18);
-  --accent-contrast: #ffffff;
+  --accent: #0071A4;
+  --accent-hover: #005B85;
+  --accent-bg: rgba(0, 113, 164, 0.10);
+  --accent-bg-hover: rgba(0, 113, 164, 0.18);
+  --accent-contrast: #FFFFFF;
+  --primary-button-text: #FFFFFF;
+}
+
+/* Increased contrast support */
+@media (prefers-contrast: more) {
+  :root, .dark, html {
+    --border-primary: rgba(255, 255, 255, 0.34);
+    --border-subtle: rgba(255, 255, 255, 0.22);
+    --text-muted: #B8BDC9;
+    --text-dim: #A6ACB9;
+    --glass-bg: #14161D;
+    --glass-clear-bg: #14161D;
+    --glass-border: rgba(255, 255, 255, 0.36);
+  }
+  :root.light, html.light {
+    --border-primary: rgba(0, 0, 0, 0.32);
+    --border-subtle: rgba(0, 0, 0, 0.20);
+    --text-muted: #3A3A40;
+    --text-dim: #48484E;
+    --glass-bg: #FFFFFF;
+    --glass-clear-bg: #FFFFFF;
+    --glass-border: rgba(0, 0, 0, 0.32);
+  }
 }
 
 body {
@@ -122,8 +193,8 @@ body {
   min-height: 100vh;
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  transition: background-color 0.3s ease, color 0.3s ease;
-  overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
+  overflow-x: clip;
 }
 
 * {
@@ -144,9 +215,131 @@ body {
     display: none;
   }
 
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
   .mask-image-gradient {
     mask-image: linear-gradient(to right, transparent 0%, black 20%, black 80%, transparent 100%);
     -webkit-mask-image: linear-gradient(to right, transparent 0%, black 20%, black 80%, transparent 100%);
+  }
+}
+
+/* ── Apple Liquid Glass Functional Layer ─────────────────────── */
+.liquid-glass {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.45);
+  backdrop-filter: blur(28px) saturate(1.45);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-specular), var(--glass-shadow);
+}
+
+.liquid-glass-clear {
+  background-color: var(--glass-clear-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  backdrop-filter: blur(14px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.liquid-glass-bar {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(26px) saturate(1.45);
+  backdrop-filter: blur(26px) saturate(1.45);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+/* Reduce Transparency accessibility fallback */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-clear,
+  .liquid-glass-bar {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--bg-secondary) !important;
+  }
+}
+
+/* Safe-area spacing helpers for notched phones & PWAs */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.safe-area-left {
+  padding-left: env(safe-area-inset-left, 0px);
+}
+.safe-area-right {
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ── Adaptive Size-Class Navigation Rules (Phone / Foldable / Tablet / Desktop) ── */
+/*
+ * Compact-height landscape / folded-outer / unfolded short posture:
+ * Move bottom tab bar to leading vertical rail to preserve vertical cinema space
+ * (HIG: Designing for iPhone Duo > Vertical controls).
+ */
+.nav-bottom-pill {
+  display: flex;
+}
+.nav-vertical-rail {
+  display: none;
+}
+.main-shell-pad {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 560px) and (max-height: 540px) and (max-width: 1199px) {
+  .nav-bottom-pill {
+    display: none !important;
+  }
+  .nav-tablet-pill {
+    display: none !important;
+  }
+  .nav-vertical-rail {
+    display: flex !important;
+  }
+  .main-shell-pad {
+    padding-left: calc(4.75rem + env(safe-area-inset-left, 0px)) !important;
+    padding-bottom: 1.5rem !important;
+  }
+}
+
+/* Tablet & Desktop clear bottom bar */
+@media (min-width: 768px) and (min-height: 541px) {
+  .nav-bottom-pill {
+    display: none !important;
+  }
+  .main-shell-pad {
+    padding-bottom: 0 !important;
+  }
+}
+
+/* Foldable Dual-Screen / Hinge-Aware Split Grid */
+.fold-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  .fold-split-grid {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    gap: 2rem;
+    align-items: start;
+  }
+}
+
+@media (horizontal-viewport-segments: 2) {
+  .fold-split-grid {
+    grid-template-columns:
+      calc(env(viewport-segment-width 0 0) - 2rem)
+      minmax(0, 1fr);
+    column-gap: calc(
+      env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2rem
+    );
+    align-items: start;
   }
 }
 
@@ -164,17 +357,26 @@ body {
 }
 
 @keyframes slide-up {
-  from { opacity: 0; transform: translateY(20px); }
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sheet-up {
+  from { opacity: 0; transform: translateY(28px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fade-in {
-  animation: fade-in 0.6s ease-out forwards;
+  animation: fade-in 0.35s ease-out forwards;
 }
 
 .animate-slide-up {
-  animation: slide-up 0.6s ease-out forwards;
+  animation: slide-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   opacity: 0;
+}
+
+.animate-sheet-up {
+  animation: sheet-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes slide-in-left {
@@ -183,16 +385,7 @@ body {
 }
 
 .animate-slide-in-left {
-  animation: slide-in-left 0.25s ease-out forwards;
-}
-
-@keyframes slide-in-right {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-
-.animate-slide-in-right {
-  animation: slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slide-in-left 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fade-in-backdrop {
@@ -201,21 +394,7 @@ body {
 }
 
 .animate-fade-in-backdrop {
-  animation: fade-in-backdrop 0.3s ease-out forwards;
-}
-
-.drawer-shift-content {
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  transform: translateX(calc(-100% + 15rem));
-}
-
-.drawer-shift-content-none {
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  transform: translateX(0);
-}
-
-.safe-area-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: fade-in-backdrop 0.25s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -226,13 +405,14 @@ body {
   }
 }
 
+/* ── Cinema Video Player (Plyr) ───────────────────────────── */
 .plyr {
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   --plyr-color-main: var(--accent);
-  --plyr-video-control-color-hover: #191b24;
+  --plyr-video-control-color-hover: var(--accent-contrast);
 }
 
 .plyr video {
@@ -241,17 +421,15 @@ body {
   object-fit: contain;
 }
 
-/* ── Modern 2-Row Video Controls ── */
 .plyr__controls {
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)) !important;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88)) !important;
   padding: 8px 12px 10px !important;
   gap: 4px !important;
 }
 
-/* Row 1: Timeline Scrubber takes 100% full width */
 .plyr__controls .plyr__controls__item.plyr__progress__container {
   flex: 1 0 100% !important;
   order: -1 !important;
@@ -260,48 +438,44 @@ body {
   min-width: 100% !important;
 }
 
-/* Push right-side controls (CC, settings, pip, next, fullscreen) to the far right */
 .plyr__controls .plyr__controls__item[data-kv-subtitles] {
   margin-left: auto !important;
 }
 
-/* Center overlaid play button: theme accent + smooth glow */
 .plyr__control--overlaid {
   background: var(--accent) !important;
-  color: #191b24 !important;
+  color: var(--accent-contrast) !important;
   box-shadow: 0 0 30px var(--accent-glow) !important;
   transition: transform 0.2s ease, opacity 0.2s ease !important;
 }
 .plyr__control--overlaid:hover {
-  transform: translate(-50%, -50%) scale(1.1) !important;
+  transform: translate(-50%, -50%) scale(1.08) !important;
 }
 
 .plyr [data-plyr="pip"] {
   display: inline-block;
 }
 
-/* TV Focus Styles & D-Pad Indicators */
+/* Accessible focus outlines (clean ring without jarring layout scale on standard clicks) */
 :focus {
   outline: none;
 }
 
 :focus-visible,
 .tv-focus-visible:focus {
-  outline: 3px solid var(--accent) !important;
-  outline-offset: 3px !important;
-  box-shadow: 0 0 24px rgba(255, 216, 117, 0.4), 0 0 8px rgba(255, 255, 255, 0.4) !important;
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px var(--accent-glow-faint) !important;
   z-index: 30 !important;
 }
 
-/* TV Focus scale effect for buttons and cards */
-a:focus-visible,
-button:focus-visible,
-[tabindex="0"]:focus-visible {
-  transform: scale(1.05);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, outline 0.2s ease;
+.tv-card-focus:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 20px var(--accent-glow-soft) !important;
 }
 
-/* Aspect ratio fallback for webOS and older browsers that don't support aspect-ratio */
+/* Aspect ratio fallback for webOS and older browsers */
 @supports not (aspect-ratio: 1) {
   .aspect-\[2\/3\] {
     position: relative;
@@ -329,55 +503,11 @@ button:focus-visible,
   }
 }
 
-/* Prevent outline overflow on rounded cards */
-.tv-card-focus:focus-visible {
-  outline: 3px solid var(--accent) !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 25px rgba(255, 216, 117, 0.45) !important;
-}
-
-/* ── Mamphim signature visuals ─────────────────────────────── */
-
-/* Wavy torn-edge poster shape (cloned from mamphim v-thumbnail) */
-.clip-mamphim {
-  clip-path: polygon(94.239% 100%,5.761% 100%,5.761% 100%,4.826% 99.95%,3.94% 99.803%,3.113% 99.569%,2.358% 99.256%,1.687% 98.87%,1.111% 98.421%,.643% 97.915%,.294% 97.362%,.075% 96.768%,0% 96.142%,0% 3.858%,0% 3.858%,.087% 3.185%,.338% 2.552%,.737% 1.968%,1.269% 1.442%,1.92% .984%,2.672% .602%,3.512% .306%,4.423% .105%,5.391% .008%,6.4% .024%,94.879% 6.625%,94.879% 6.625%,95.731% 6.732%,96.532% 6.919%,97.272% 7.178%,97.942% 7.503%,98.533% 7.887%,99.038% 8.323%,99.445% 8.805%,99.747% 9.326%,99.935% 9.88%,100% 10.459%,100% 96.142%,100% 96.142%,99.925% 96.768%,99.706% 97.362%,99.357% 97.915%,98.889% 98.421%,98.313% 98.87%,97.642% 99.256%,96.887% 99.569%,96.06% 99.803%,95.174% 99.95%,94.239% 100%);
-}
-
-/* Subtle dotted texture overlay (mamphim .slide-elements:before) */
-.dotted-overlay::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  opacity: 0.2;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Ccircle cx='1' cy='1' r='1' fill='white'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-}
-
-/* Hero gold circular play button (mamphim .button-play) */
-.btn-play-circle {
-  border-radius: 50%;
-  width: 70px;
-  height: 70px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  opacity: 0.95;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.btn-play-circle:hover {
-  opacity: 1;
-  transform: scale(1.05);
-}
-
-/* FAQ accordion animation (mamphim grid-template-rows trick) */
+/* FAQ accordion animation */
 .faq-answer-wrapper {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.25s ease;
+  transition: grid-template-rows 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .faq-item.active .faq-answer-wrapper {
   grid-template-rows: 1fr;
@@ -386,7 +516,7 @@ button:focus-visible,
   overflow: hidden;
 }
 
-/* Subtitle / Caption styling for Plyr and HTML5 video */
+/* Subtitle / Caption styling */
 .plyr__captions {
   font-size: clamp(1.35rem, 2.6vw, 2.1rem) !important;
   line-height: 1.45 !important;
@@ -398,14 +528,13 @@ button:focus-visible,
   transition: transform 0.25s ease !important;
 }
 
-/* Push captions up cleanly when player controls are visible */
 .plyr--video.plyr--show-controls .plyr__captions {
   transform: translateY(-45px) !important;
 }
 
 .plyr__caption {
-  background: rgba(0, 0, 0, 0.8) !important;
-  border-radius: 6px !important;
+  background: rgba(0, 0, 0, 0.82) !important;
+  border-radius: 8px !important;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5) !important;
   color: #ffffff !important;
   font-weight: 600 !important;
@@ -414,7 +543,6 @@ button:focus-visible,
   white-space: pre-wrap !important;
 }
 
-/* Native WebKit / Blink HTML5 video subtitle container */
 video::-webkit-media-text-track-container {
   overflow: visible !important;
   position: absolute !important;
@@ -426,12 +554,10 @@ video::-webkit-media-text-track-display {
   overflow: visible !important;
 }
 
-/* When Plyr controls are visible, lift native subtitles up more to avoid overlaying the control bar */
 .plyr--video.plyr--show-controls video::-webkit-media-text-track-container {
   transform: translateY(-115px) !important;
 }
 
-/* Fullscreen adjustments for native subtitle positioning */
 :fullscreen video::-webkit-media-text-track-container,
 video:fullscreen::-webkit-media-text-track-container,
 .plyr--fullscreen video::-webkit-media-text-track-container {
@@ -443,12 +569,11 @@ video:fullscreen::-webkit-media-text-track-container,
   transform: translateY(-135px) !important;
 }
 
-/* Native ::cue styling for maximum legibility and high contrast */
 ::cue,
 video::cue {
-  background-color: rgba(0, 0, 0, 0.8) !important;
+  background-color: rgba(0, 0, 0, 0.82) !important;
   color: #ffffff !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif !important;
   font-size: 1.55rem !important;
   font-weight: 600 !important;
   line-height: 1.45 !important;
@@ -489,11 +614,9 @@ video::cue {
   .plyr__controls .plyr__controls__item {
     padding: 4px 6px !important;
   }
-  /* Hide volume slider on mobile (phone hardware buttons control volume) */
   .plyr__volume {
     display: none !important;
   }
-  /* Hide PiP button on mobile phones */
   .plyr [data-plyr="pip"] {
     display: none !important;
   }
@@ -503,54 +626,24 @@ video::cue {
   }
 }
 
-/* ── RoPhim Signature Design System ───────────────────────── */
-.primary-gradient {
-  background: linear-gradient(39deg, #fecf59, #fff1cc) !important;
-  color: #191b24 !important;
-}
-
-.btn-play-rophim {
-  background: linear-gradient(39deg, #fecf59, #fff1cc);
-  color: #191b24;
-  box-shadow: 0 5px 15px 3px rgba(255, 218, 125, 0.25);
-  transition: all 0.25s ease;
-}
-.btn-play-rophim:hover {
-  box-shadow: 0 6px 20px 6px rgba(255, 218, 125, 0.35);
-  transform: scale(1.03);
-}
-
+/* IMDb pill badge */
 .tag-imdb {
-  background-color: transparent;
-  border: 1px solid #f0d25c;
-  border-radius: 0.33rem;
-  color: #fff;
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  color: var(--text-primary);
   font-weight: 600;
-  cursor: default;
+  font-variant-numeric: tabular-nums;
   line-height: 22px;
   font-size: 11px;
-  padding: 0 0.4rem;
+  padding: 0 0.45rem;
   display: inline-flex;
   align-items: center;
 }
 .tag-imdb::before {
   content: "IMDb ";
-  color: #f0d25c;
+  color: var(--accent);
   font-weight: 700;
-  margin-right: 3px;
-  font-size: 10px;
+  margin-right: 4px;
+  font-size: 11px;
 }
-
-.glass-rophim {
-  background-color: rgba(25, 27, 36, 0.65);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-}
-
-.glass-rophim-dark {
-  background-color: rgba(25, 27, 36, 0.85);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
-}
-
-

@@ -2,14 +2,13 @@ import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react
 import { useNavigate, Link } from 'react-router-dom';
 import {
     ArrowLeft, ChevronDown, ChevronUp, ChevronRight, SkipForward, SkipBack, X,
-    Heart, Bookmark, Settings, Check, Subtitles, Upload,
+    Heart, Bookmark, Check, Upload,
     Share2, Users, AlertTriangle, Star, ArrowUp, Send, ThumbsUp, MessageSquare, Film, Play
 } from 'lucide-react';
 import { useWatchMovie } from '../../hooks/useWatchMovie';
 import { usePiP } from '../../hooks/usePiP';
 import MovieRow from '../../components/MovieRow';
-import Navbar from '../../components/Navbar';
-import { Footer } from '../../components/Footer';
+import { Layout } from '../../components/Layout';
 import type { Movie, CastMember } from '../../types';
 import 'plyr/dist/plyr.css';
 import Plyr from 'plyr';
@@ -149,6 +148,7 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
     const togglePiPRef = useRef<(() => Promise<void>) | null>(null);
     const { togglePiP } = usePiP(videoRef);
     const [playerControlsVisible, setPlayerControlsVisible] = useState(true);
+    void playerControlsVisible;
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [subtitlesOpen, setSubtitlesOpen] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1039,59 +1039,59 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                 : []));
 
     return (
-        <div className="min-h-screen bg-[#191b24] text-gray-100 font-sans selection:bg-[#ffd875]/30 flex flex-col transition-colors duration-300">
-            {/* Top RoPhim Header */}
-            <Navbar />
-
-            <div className={`flex-1 pt-14 ${theaterMode ? 'w-full px-0' : 'max-w-7xl mx-auto px-4 md:px-6 w-full'}`}>
+        <Layout>
+            <div className={`flex-1 ${theaterMode ? 'w-full px-0' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 w-full'}`}>
                 {/* Breadcrumb / Back Link */}
-                <div className={`py-2.5 sm:py-3 flex items-center justify-between gap-3 ${theaterMode ? 'max-w-7xl mx-auto px-4' : ''}`}>
+                <div className={`py-3 flex items-center justify-between gap-3 ${theaterMode ? 'max-w-7xl mx-auto px-4 sm:px-6' : ''}`}>
                     <Link
                         to={`/phim/${movie.slug}`}
-                        className="flex items-center gap-1.5 sm:gap-2 text-sm md:text-base font-semibold text-gray-300 hover:text-[#ffd875] transition-colors group min-w-0"
+                        className="min-h-[40px] flex items-center gap-2 text-sm sm:text-base font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors group min-w-0"
                     >
-                        <ArrowLeft className="w-4 h-4 text-[#ffd875] group-hover:-translate-x-1 transition-transform shrink-0" />
-                        <span className="truncate">Xem phim <strong className="text-white">{movie.title}</strong></span>
+                        <ArrowLeft className="w-4 h-4 text-[var(--accent)] group-hover:-translate-x-0.5 transition-transform shrink-0" />
+                        <span className="truncate">
+                            <span className="text-[var(--text-muted)] font-normal mr-1.5">Xem phim</span>
+                            <strong className="text-[var(--text-primary)]">{movie.title}</strong>
+                        </span>
                     </Link>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="bg-[#202331] text-[11px] sm:text-xs text-gray-300 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md font-medium border border-white/5">
+                    <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                        <span className="bg-[var(--bg-secondary)] text-xs text-[var(--text-secondary)] px-2.5 py-1 rounded-full font-medium border border-[var(--border-subtle)]">
                             {movie.quality || 'FHD'}
                         </span>
-                        <span className="bg-[#202331] text-[11px] sm:text-xs text-[#ffd875] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md font-medium border border-[#ffd875]/20">
-                            {movie.year || '2025'}
+                        <span className="bg-[var(--accent-bg)] text-xs text-[var(--accent)] px-2.5 py-1 rounded-full font-semibold">
+                            {movie.year || '2026'}
                         </span>
                     </div>
                 </div>
 
-                {/* 1. Cinema Player Section */}
+                {/* 1. Cinema Player Stage */}
                 <div
                     ref={playerContainerRef}
                     className={`bg-black relative shadow-2xl overflow-hidden transition-all duration-300 ${
                         theaterMode
                             ? 'w-full h-[65vh] md:h-[85vh] z-40 rounded-none'
-                            : 'w-full aspect-video max-h-[75vh] rounded-xl border border-white/10'
+                            : 'w-full aspect-video max-h-[75vh] rounded-2xl border border-[var(--border-subtle)]'
                     }`}
                 >
                 {(loading || (buffering && !episodeEnded)) && (
                     <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-                        <div className="animate-spin rounded-full h-16 w-16 border-4 border-accent border-t-transparent shadow-[0_0_20px_var(--accent-glow-soft)]"></div>
+                        <div className="animate-spin rounded-full h-14 w-14 border-4 border-[var(--accent)] border-t-transparent" />
                     </div>
                 )}
                 {(() => {
                     const activeEpisode = currentServerEpisodes?.find(e => e.number === currentEpisode) || currentServerEpisodes?.[0];
                     const hasPlayableUrl = Boolean(activeEpisode?.url || activeEpisode?.embedUrl || activeEpisode?.embed_url);
-                    // Movie has no episodes at all (e.g. upcoming / now-showing):
-                    // invite the user to save it and check back later.
+
                     if (!hasPlayableUrl && currentServerEpisodes.length === 0) {
                         return (
                             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
                                 <div className="max-w-lg relative z-10 flex flex-col items-center">
                                     <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">{t.notAvailableYet}</h2>
-                                    <p className="text-gray-400 text-sm md:text-base mb-6 leading-relaxed">{t.checkBackLater}</p>
+                                    <p className="text-gray-300 text-sm md:text-base mb-6 leading-relaxed">{t.checkBackLater}</p>
                                     <button
+                                        type="button"
                                         onClick={handleToggleSave}
                                         tabIndex={0}
-                                        className={`flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg focus-visible:ring-4 focus-visible:ring-accent active:scale-95 ${
+                                        className={`min-h-[44px] flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold transition-colors shadow-lg active:scale-95 ${
                                             isMovieSaved
                                                 ? 'bg-[var(--bg-3)] text-[var(--accent)] border border-[var(--accent)]/40'
                                                 : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)]'
@@ -1113,7 +1113,7 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
                                 <div className="max-w-lg">
                                     <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">Tập {currentEpisode} không có trên server này</h2>
-                                    <p className="text-gray-400 text-sm md:text-base mb-6">
+                                    <p className="text-gray-300 text-sm md:text-base mb-6">
                                         Vui lòng chọn server khác bên dưới để tiếp tục xem:
                                     </p>
                                     {serverNames.length > 1 && (
@@ -1121,10 +1121,11 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                             {serverNames.map(server => (
                                                 <button
                                                     key={server}
+                                                    type="button"
                                                     onClick={() => setSelectedServer(server)}
-                                                    className={`px-4 py-2 text-xs md:text-sm font-bold rounded-full transition-all border ${activeServer === server
-                                                        ? 'bg-accent text-white border-accent'
-                                                        : 'bg-white/10 text-gray-300 border-white/20 hover:bg-white/20'
+                                                    className={`min-h-[40px] px-4 py-2 text-xs md:text-sm font-semibold rounded-full transition-colors border ${activeServer === server
+                                                        ? 'bg-[var(--accent)] text-[var(--accent-contrast)] border-[var(--accent)]'
+                                                        : 'bg-white/10 text-gray-200 border-white/20 hover:bg-white/20'
                                                         }`}
                                                 >
                                                     {server}
@@ -1178,58 +1179,56 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                             {/* Double-tap seek flash */}
                             {seekFlash && (
                                 <div key={seekFlash.ts} className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center animate-fade-in">
-                                    <div className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-black/50 backdrop-blur-sm border border-white/15">
-                                        {seekFlash.dir === 'back' ? <SkipBack className="w-6 h-6 text-white" /> : <SkipForward className="w-6 h-6 text-white" />}
-                                        <span className="text-white font-bold">{seekFlash.dir === 'back' ? '-15s' : '+15s'}</span>
+                                    <div className="flex items-center gap-2 px-5 py-2.5 rounded-full liquid-glass-clear text-white">
+                                        {seekFlash.dir === 'back' ? <SkipBack className="w-5 h-5" /> : <SkipForward className="w-5 h-5" />}
+                                        <span className="font-semibold tabular-nums">{seekFlash.dir === 'back' ? '-15s' : '+15s'}</span>
                                     </div>
                                 </div>
                             )}
 
-                            {/* Stream error overlay with retry */}
+                            {/* Stream error overlay */}
                             {playerError && !episodeEnded && (
-                                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/80 backdrop-blur-sm">
+                                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/85 backdrop-blur-sm p-4">
                                     <div className="text-center">
                                         <p className="text-white font-semibold text-lg mb-1">Stream interrupted</p>
-                                        <p className="text-gray-400 text-sm mb-4">The stream failed to load. Please try again.</p>
+                                        <p className="text-gray-300 text-sm mb-4">The stream failed to load. Please try again.</p>
                                         <button
+                                            type="button"
                                             onClick={() => {
                                                 setSettingsOpen(false);
                                                 setSubtitlesOpen(false);
                                                 retryStream();
                                             }}
-                                            className="px-6 py-2.5 bg-accent hover:bg-accent/90 text-white rounded-full text-sm font-bold transition-colors shadow-[0_0_20px_var(--accent-glow-soft)]"
+                                            className="min-h-[44px] px-6 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] rounded-full text-sm font-semibold transition-colors"
                                         >
                                             Retry stream
                                         </button>
                                     </div>
                                 </div>
                             )}
-                            {/* Subtitles & Settings Dropdown Menus (Accessible on both Desktop & Mobile via Plyr control bar) */}
+
+                            {/* Liquid Glass Subtitles & Settings Popovers */}
                             {!source?.isEmbed && !String(source?.stream_url || '').includes('embed') && !episodeEnded && (
                                 <>
-                                    {/* Subtitles Dropdown Menu (Accessible on both Desktop & Mobile) */}
                                     {subtitlesOpen && (
-                                        <div className="absolute bottom-16 md:bottom-20 right-3 md:right-8 w-64 glass-panel bg-[var(--bg-secondary)]/95 backdrop-blur-xl rounded-2xl border border-[var(--border-primary)] shadow-2xl p-2 animate-fade-in z-50">
-                                            <div className="flex items-center justify-between px-3 pt-2 pb-1 border-b border-[var(--border-subtle)] mb-1">
-                                                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">{t.subtitles}</span>
-                                                <span className="text-[10px] text-[var(--text-dim)] font-mono">Phím 'C'</span>
+                                        <div className="absolute bottom-16 md:bottom-20 right-3 md:right-8 w-64 liquid-glass rounded-2xl p-2 animate-fade-in z-50">
+                                            <div className="flex items-center justify-between px-3 pt-1.5 pb-1.5 border-b border-[var(--separator)] mb-1">
+                                                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{t.subtitles}</span>
+                                                <span className="text-[11px] text-[var(--text-dim)] font-mono">C</span>
                                             </div>
 
                                             <div className="max-h-56 overflow-y-auto py-1 space-y-0.5">
-                                                {/* Off option */}
                                                 <button
-                                                    onClick={() => {
-                                                        selectSubtitle(-1);
-                                                    }}
-                                                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm hover:bg-[var(--bg-elevated)] transition-colors text-left"
+                                                    type="button"
+                                                    onClick={() => selectSubtitle(-1)}
+                                                    className="w-full min-h-[38px] flex items-center justify-between px-3 py-1.5 rounded-xl text-sm hover:bg-[var(--bg-tertiary)] transition-colors text-left"
                                                 >
-                                                    <span className={currentSubtitle === -1 ? 'text-accent font-semibold' : 'text-[var(--text-secondary)]'}>
+                                                    <span className={currentSubtitle === -1 ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-primary)]'}>
                                                         {t.subtitlesOff}
                                                     </span>
-                                                    {currentSubtitle === -1 && <Check className="w-4 h-4 text-accent flex-shrink-0" />}
+                                                    {currentSubtitle === -1 && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
                                                 </button>
 
-                                                {/* Subtitle tracks */}
                                                 {subtitles.map(sub => {
                                                     const isVN = sub.lang.toLowerCase().startsWith('vi') || sub.name.toLowerCase().includes('việt') || sub.name.toLowerCase().includes('viet') || sub.name.toLowerCase().includes('vn');
                                                     const isEN = sub.lang.toLowerCase().startsWith('en') || sub.name.toLowerCase().includes('eng');
@@ -1238,18 +1237,19 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                                     return (
                                                         <button
                                                             key={sub.id}
+                                                            type="button"
                                                             onClick={() => selectSubtitle(sub.id)}
-                                                            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm hover:bg-[var(--bg-elevated)] transition-colors text-left"
+                                                            className="w-full min-h-[38px] flex items-center justify-between px-3 py-1.5 rounded-xl text-sm hover:bg-[var(--bg-tertiary)] transition-colors text-left"
                                                         >
                                                             <div className="flex flex-col min-w-0 pr-2">
-                                                                <span className={`truncate ${currentSubtitle === sub.id ? 'text-accent font-semibold' : 'text-[var(--text-secondary)]'}`}>
+                                                                <span className={`truncate ${currentSubtitle === sub.id ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-primary)]'}`}>
                                                                     {displayName}
                                                                 </span>
                                                                 {sub.isCustom && (
-                                                                    <span className="text-[10px] text-[var(--text-dim)]">File người dùng tải lên</span>
+                                                                    <span className="text-[11px] text-[var(--text-muted)]">File người dùng tải lên</span>
                                                                 )}
                                                             </div>
-                                                            {currentSubtitle === sub.id && <Check className="w-4 h-4 text-accent flex-shrink-0" />}
+                                                            {currentSubtitle === sub.id && <Check className="w-4 h-4 text-[var(--accent)] shrink-0" />}
                                                         </button>
                                                     );
                                                 })}
@@ -1261,8 +1261,7 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                                 )}
                                             </div>
 
-                                            {/* Subtitle Actions: Upload */}
-                                            <div className="pt-2 mt-1 border-t border-[var(--border-subtle)] space-y-1">
+                                            <div className="pt-2 mt-1 border-t border-[var(--separator)]">
                                                 <input
                                                     ref={fileInputRef}
                                                     type="file"
@@ -1272,59 +1271,57 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                                         const file = e.target.files?.[0];
                                                         if (file) {
                                                             const ok = await loadCustomSubtitle(file);
-                                                            if (ok) {
-                                                                showToast(t.subtitleLoaded as string);
-                                                            }
-                                                            if (fileInputRef.current) {
-                                                                fileInputRef.current.value = '';
-                                                            }
+                                                            if (ok) showToast(t.subtitleLoaded as string);
+                                                            if (fileInputRef.current) fileInputRef.current.value = '';
                                                         }
                                                     }}
                                                 />
                                                 <button
+                                                    type="button"
                                                     onClick={() => fileInputRef.current?.click()}
-                                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                                                    className="w-full min-h-[38px] flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] transition-colors"
                                                 >
-                                                    <Upload className="w-4 h-4 text-accent" />
+                                                    <Upload className="w-4 h-4 text-[var(--accent)]" />
                                                     <span>{t.uploadSubtitle}</span>
                                                 </button>
                                             </div>
                                         </div>
                                     )}
 
-                                    {/* Settings Dropdown Menu (Accessible on both Desktop & Mobile) */}
                                     {settingsOpen && (
-                                        <div className="absolute bottom-16 md:bottom-20 right-3 md:right-8 w-52 glass-panel bg-[var(--bg-secondary)]/95 backdrop-blur-xl rounded-2xl border border-[var(--border-primary)] shadow-2xl p-2 animate-fade-in z-50">
+                                        <div className="absolute bottom-16 md:bottom-20 right-3 md:right-8 w-52 liquid-glass rounded-2xl p-2 animate-fade-in z-50">
                                             {levels.length > 0 && (
                                                 <>
-                                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] px-3 pt-2 pb-1">Quality</p>
+                                                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] px-3 pt-1.5 pb-1">Quality</p>
                                                     {[-1, ...levels].map(lv => {
                                                         const index = typeof lv === 'number' ? lv : lv.index;
                                                         const height = typeof lv === 'number' ? 0 : lv.height;
                                                         return (
                                                             <button
                                                                 key={index}
+                                                                type="button"
                                                                 onClick={() => selectQuality(index)}
-                                                                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm hover:bg-[var(--bg-elevated)] transition-colors"
+                                                                className="w-full min-h-[36px] flex items-center justify-between px-3 py-1.5 rounded-xl text-sm hover:bg-[var(--bg-tertiary)] transition-colors"
                                                             >
-                                                                <span className={currentLevel === index ? 'text-accent font-semibold' : 'text-[var(--text-secondary)]'}>
+                                                                <span className={currentLevel === index ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-primary)]'}>
                                                                     {index === -1 ? 'Auto' : qualityLabel(height)}
                                                                 </span>
-                                                                {currentLevel === index && <Check className="w-4 h-4 text-accent" />}
+                                                                {currentLevel === index && <Check className="w-4 h-4 text-[var(--accent)]" />}
                                                             </button>
                                                         );
                                                     })}
                                                 </>
                                             )}
-                                            <p className="px-3 pt-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Speed</p>
+                                            <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Speed</p>
                                             {[0.5, 0.75, 1, 1.25, 1.5, 2].map(spd => (
                                                 <button
                                                     key={spd}
+                                                    type="button"
                                                     onClick={() => setPlaybackSpeed(spd)}
-                                                    className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-sm hover:bg-[var(--bg-elevated)] transition-colors"
+                                                    className="w-full min-h-[34px] flex items-center justify-between px-3 py-1 rounded-xl text-sm hover:bg-[var(--bg-tertiary)] transition-colors tabular-nums"
                                                 >
-                                                    <span className={playbackSpeed === spd ? 'text-accent font-semibold' : 'text-[var(--text-secondary)]'}>{spd}x</span>
-                                                    {playbackSpeed === spd && <Check className="w-4 h-4 text-accent" />}
+                                                    <span className={playbackSpeed === spd ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-primary)]'}>{spd}x</span>
+                                                    {playbackSpeed === spd && <Check className="w-4 h-4 text-[var(--accent)]" />}
                                                 </button>
                                             ))}
                                         </div>
@@ -1337,50 +1334,50 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                 <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 backdrop-blur-sm animate-fade-in">
                                     <div className="flex flex-col items-center gap-6 max-w-2xl w-full px-4">
                                         <div className="text-center">
-                                            <p className="text-gray-400 text-sm mb-1">Up Next</p>
+                                            <p className="text-gray-300 text-sm mb-1">Up Next</p>
                                             <h3 className="text-2xl md:text-3xl font-bold text-white">
                                                 {nextEp ? `${t.episode} ${nextEp.number}` : 'End of Episodes'}
                                             </h3>
                                         </div>
 
-                                        <div className="flex items-center gap-3 sm:gap-4 md:gap-6 overflow-x-auto max-w-full">
-                                            {/* Previous Episode */}
+                                        <div className="flex items-center gap-4 overflow-x-auto max-w-full">
                                             {prevEp && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleEpisodeClick(prevEp.number)}
-                                                    className="group relative flex-shrink-0 w-[120px] sm:w-[140px] md:w-[180px] rounded-xl overflow-hidden border-2 border-transparent hover:border-white/30 transition-all"
+                                                    className="group relative flex-shrink-0 w-[130px] sm:w-[160px] rounded-2xl overflow-hidden border border-white/15 hover:border-white/40 transition-colors"
                                                 >
-                                                    <div className="aspect-video bg-[#1a1a1a] relative">
+                                                    <div className="aspect-video bg-[#14161D] relative">
                                                         <img
                                                             src={getProxyUrl(movie.backdrop || movie.thumbnail, 320)}
                                                             alt={`Episode ${prevEp.number}`}
                                                             className="w-full h-full object-cover opacity-60 group-hover:opacity-80 transition-opacity"
                                                         />
                                                         <div className="absolute inset-0 flex items-center justify-center">
-                                                            <SkipBack className="w-8 h-8 text-white/70 group-hover:text-white transition-colors" />
+                                                            <SkipBack className="w-7 h-7 text-white" />
                                                         </div>
                                                         <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                                                            <p className="text-xs text-gray-300 font-medium">{t.episode} {prevEp.number}</p>
+                                                            <p className="text-xs text-gray-200 font-medium">{t.episode} {prevEp.number}</p>
                                                         </div>
                                                     </div>
                                                 </button>
                                             )}
 
-                                            {/* Next Episode (Main Focus) */}
                                             {nextEp && (
                                                 <button
+                                                    type="button"
                                                     onClick={playNextEpisode}
-                                                    className="group relative flex-shrink-0 w-[160px] sm:w-[220px] md:w-[300px] rounded-xl overflow-hidden border-2 border-accent/50 hover:border-accent transition-all shadow-[0_0_30px_var(--accent-glow-faint)]"
+                                                    className="group relative flex-shrink-0 w-[180px] sm:w-[260px] rounded-2xl overflow-hidden border-2 border-[var(--accent)] transition-all shadow-xl"
                                                 >
-                                                    <div className="aspect-video bg-[#1a1a1a] relative">
+                                                    <div className="aspect-video bg-[#14161D] relative">
                                                         <img
                                                             src={getProxyUrl(movie.backdrop || movie.thumbnail, 480)}
                                                             alt={`Episode ${nextEp.number}`}
-                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                                         />
                                                         <div className="absolute inset-0 flex items-center justify-center">
-                                                            <div className="bg-accent/90 rounded-full p-3 group-hover:scale-110 transition-transform">
-                                                                <SkipForward className="w-6 h-6 text-white fill-current" />
+                                                            <div className="bg-[var(--accent)] text-[var(--accent-contrast)] rounded-full p-3 shadow-lg">
+                                                                <SkipForward className="w-6 h-6 fill-current" />
                                                             </div>
                                                         </div>
                                                         <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3">
@@ -1397,21 +1394,20 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                             )}
 
                                             {!nextEp && (
-                                                <div className="text-center py-8">
-                                                    <p className="text-gray-400 text-lg">You've finished all episodes!</p>
+                                                <div className="text-center py-6">
+                                                    <p className="text-gray-300 text-base">You&apos;ve finished all episodes!</p>
                                                 </div>
                                             )}
                                         </div>
 
-                                        <div className="flex items-center gap-3">
-                                            <button
-                                                onClick={dismissEndScreen}
-                                                className="flex items-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full text-sm font-medium transition-colors border border-white/10"
-                                            >
-                                                <X className="w-4 h-4" />
-                                                {t.close}
-                                            </button>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={dismissEndScreen}
+                                            className="min-h-[44px] flex items-center gap-2 px-5 py-2 bg-white/15 hover:bg-white/25 text-white rounded-full text-sm font-medium transition-colors"
+                                        >
+                                            <X className="w-4 h-4" />
+                                            {t.close}
+                                        </button>
                                     </div>
                                 </div>
                             )}
@@ -1420,102 +1416,97 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                 })()}
             </div>
 
-            {/* Player Toolbar directly beneath player */}
-            <div className="relative my-3">
-                <div className={`py-2 px-2.5 sm:px-3 bg-[#202331] rounded-xl border border-white/5 flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none text-xs touch-pan-x ${
+            {/* Player Toolbar */}
+            <div className="my-3.5">
+                <div className={`p-2 bg-[var(--bg-secondary)] rounded-2xl border border-[var(--border-subtle)] flex items-center justify-between gap-2 overflow-x-auto scrollbar-hide text-xs ${
                     theaterMode ? 'max-w-7xl mx-auto' : ''
                 }`}>
-                    {/* Left / Main button group */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-                        {/* Yêu thích (deduplicated) */}
+                    <div className="flex items-center gap-1.5 shrink-0">
                         <button
+                            type="button"
                             onClick={handleToggleSave}
-                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap transition-all border shrink-0 ${
+                            className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-colors shrink-0 ${
                                 isMovieSaved
-                                    ? 'bg-[#ffd875]/15 text-[#ffd875] border-[#ffd875]/40 shadow-sm shadow-[#ffd875]/10'
-                                    : 'bg-[#282b3a] text-gray-300 border-white/5 hover:bg-[#323649] hover:text-white'
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent)]'
+                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                             }`}
                         >
-                            <Heart className={`w-3.5 h-3.5 ${isMovieSaved ? 'fill-current text-[#ffd875]' : ''}`} />
+                            <Heart className={`w-3.5 h-3.5 ${isMovieSaved ? 'fill-current' : ''}`} />
                             <span>{isMovieSaved ? 'Đã thích' : 'Yêu thích'}</span>
                         </button>
 
-                        {/* Tự chuyển tập */}
                         <button
+                            type="button"
                             onClick={() => {
                                 setAutoNext(v => !v);
                                 showToast(`Tự chuyển tập: ${!autoNext ? 'BẬT' : 'TẮT'}`);
                             }}
-                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all border shrink-0 ${
+                            className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-medium whitespace-nowrap transition-colors shrink-0 ${
                                 autoNext
-                                    ? 'bg-[#ffd875]/10 text-[#ffd875] border-[#ffd875]/30'
-                                    : 'bg-[#282b3a] text-gray-400 border-white/5 hover:bg-[#323649]'
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent)] font-semibold'
+                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                         >
                             <SkipForward className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Chuyển tập: <strong>{autoNext ? 'BẬT' : 'TẮT'}</strong></span>
-                            <span className="sm:hidden">Tự chuyển</span>
-                            <span className={`sm:hidden w-1.5 h-1.5 rounded-full ${autoNext ? 'bg-[#ffd875]' : 'bg-gray-500'}`} />
+                            <span>Chuyển tập: {autoNext ? 'BẬT' : 'TẮT'}</span>
                         </button>
 
-                        {/* Bỏ qua intro */}
                         <button
+                            type="button"
                             onClick={() => {
                                 setSkipIntro(v => !v);
                                 showToast(`Bỏ qua giới thiệu: ${!skipIntro ? 'BẬT' : 'TẮT'}`);
                             }}
-                            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all border shrink-0 ${
+                            className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-medium whitespace-nowrap transition-colors shrink-0 ${
                                 skipIntro
-                                    ? 'bg-[#ffd875]/10 text-[#ffd875] border-[#ffd875]/30'
-                                    : 'bg-[#282b3a] text-gray-400 border-white/5 hover:bg-[#323649]'
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent)] font-semibold'
+                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                         >
                             <Play className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Bỏ qua intro: <strong>{skipIntro ? 'BẬT' : 'TẮT'}</strong></span>
-                            <span className="sm:hidden">Bỏ intro</span>
-                            <span className={`sm:hidden w-1.5 h-1.5 rounded-full ${skipIntro ? 'bg-[#ffd875]' : 'bg-gray-500'}`} />
+                            <span>Bỏ intro: {skipIntro ? 'BẬT' : 'TẮT'}</span>
                         </button>
 
-                        {/* Rạp phim (hidden on small mobile screens where viewport is already 100% width) */}
                         <button
+                            type="button"
                             onClick={() => {
                                 setTheaterMode(v => !v);
                                 showToast(`Chế độ rạp phim: ${!theaterMode ? 'BẬT' : 'TẮT'}`);
                             }}
-                            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all border shrink-0 ${
+                            className={`hidden sm:flex min-h-[40px] items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-medium whitespace-nowrap transition-colors shrink-0 ${
                                 theaterMode
-                                    ? 'bg-[#ffd875]/10 text-[#ffd875] border-[#ffd875]/30'
-                                    : 'bg-[#282b3a] text-gray-400 border-white/5 hover:bg-[#323649]'
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent)] font-semibold'
+                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                         >
                             <Film className="w-3.5 h-3.5" />
-                            <span>Rạp phim: <strong>{theaterMode ? 'BẬT' : 'TẮT'}</strong></span>
+                            <span>Rạp phim: {theaterMode ? 'BẬT' : 'TẮT'}</span>
                         </button>
 
-                        {/* Chia sẻ */}
                         <button
+                            type="button"
                             onClick={handleShare}
-                            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-medium whitespace-nowrap bg-[#282b3a] text-gray-300 border border-white/5 hover:bg-[#323649] hover:text-white transition-all shrink-0"
+                            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-medium whitespace-nowrap bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
                         >
                             <Share2 className="w-3.5 h-3.5" />
                             <span>Chia sẻ</span>
                         </button>
 
-                        {/* Xem chung */}
                         <button
+                            type="button"
                             onClick={() => showToast('Tính năng Xem chung sắp ra mắt!')}
-                            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-medium whitespace-nowrap bg-[#282b3a] text-gray-300 border border-white/5 hover:bg-[#323649] hover:text-white transition-all shrink-0"
+                            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-medium whitespace-nowrap bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
                         >
                             <Users className="w-3.5 h-3.5" />
                             <span>Xem chung</span>
                         </button>
                     </div>
 
-                    {/* Right button group */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 ml-2">
+                    <div className="flex items-center shrink-0">
                         <button
+                            type="button"
                             onClick={handleReport}
-                            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 transition-all shrink-0"
+                            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-semibold whitespace-nowrap bg-rose-500/10 text-rose-500 border border-rose-500/20 hover:bg-rose-500/20 transition-colors shrink-0"
                         >
                             <AlertTriangle className="w-3.5 h-3.5" />
                             <span>Báo lỗi</span>
@@ -1524,45 +1515,45 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                 </div>
             </div>
 
-            {/* 2. Main 2-Column Section */}
-            <div className={`grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 my-4 sm:my-6 ${theaterMode ? 'max-w-7xl mx-auto px-4' : ''}`}>
-                {/* Left Column: 8 cols (Episodes, Movie summary, Comments) */}
-                <div className="lg:col-span-8 space-y-4 sm:space-y-6">
-                    {/* Mini summary box */}
-                    <div className="bg-[#202331] rounded-xl sm:rounded-2xl p-4 sm:p-5 border border-white/5 space-y-3">
+            {/* 2. Foldable-Safe 2-Column Details & Sidebar */}
+            <div className={`grid grid-cols-1 lg:grid-cols-12 gap-5 my-5 ${theaterMode ? 'max-w-7xl mx-auto px-4' : ''}`}>
+                <div className="lg:col-span-8 space-y-5">
+                    {/* Summary */}
+                    <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-3">
                         <div className="flex items-start justify-between gap-4">
                             <div>
-                                <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">{movie.title}</h1>
+                                <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">{movie.title}</h1>
                                 {movie.original_title && (
-                                    <p className="text-sm text-gray-400 font-medium italic mt-0.5">{movie.original_title}</p>
+                                    <p className="text-sm text-[var(--text-muted)] mt-0.5">{movie.original_title}</p>
                                 )}
                             </div>
                             <Link
                                 to={`/phim/${movie.slug}`}
-                                className="flex-shrink-0 flex items-center gap-1 text-xs text-[#ffd875] hover:underline font-semibold bg-[#ffd875]/10 px-3 py-1.5 rounded-lg border border-[#ffd875]/20"
+                                className="min-h-[38px] shrink-0 inline-flex items-center gap-1 text-xs text-[var(--accent)] font-semibold bg-[var(--accent-bg)] hover:bg-[var(--accent-bg-hover)] px-3.5 py-1.5 rounded-full transition-colors"
                             >
                                 <span>Thông tin phim</span>
                                 <ChevronRight className="w-3.5 h-3.5" />
                             </Link>
                         </div>
 
-                        <p className="text-sm text-gray-300 line-clamp-3 leading-relaxed font-light">
+                        <p className="text-sm text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
                             {movie.description?.replace(/<[^>]*>?/gm, '') || 'Đang cập nhật nội dung...'}
                         </p>
                     </div>
 
-                    {/* Server / Audio Switcher */}
+                    {/* Server Switcher */}
                     {serverNames.length > 1 && (
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs text-gray-400 font-semibold uppercase tracking-wider mr-1">Server:</span>
+                            <span className="text-xs text-[var(--text-muted)] font-semibold uppercase tracking-wider mr-1">Server:</span>
                             {serverNames.map(server => (
                                 <button
                                     key={server}
+                                    type="button"
                                     onClick={() => setSelectedServer(server)}
-                                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all border ${
+                                    className={`min-h-[40px] px-4 py-1.5 text-xs font-semibold rounded-full transition-colors border ${
                                         activeServer === server
-                                            ? 'bg-[#ffd875] text-[#191b24] border-[#ffd875] shadow-md font-bold'
-                                            : 'bg-[#282b3a] text-gray-300 border-white/10 hover:bg-[#323649]'
+                                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)] border-[var(--accent)]'
+                                            : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
                                     }`}
                                 >
                                     {server}
@@ -1573,28 +1564,28 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
 
                     {/* Episodes Grid */}
                     {currentServerEpisodes.length > 0 && (
-                        <div className="bg-[#202331] rounded-xl sm:rounded-2xl p-4 sm:p-5 border border-white/5 space-y-3 sm:space-y-4">
+                        <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-4">
                             <div className="flex items-center justify-between">
-                                <h3 className="text-base md:text-lg font-bold text-white flex items-center gap-2">
-                                    <span className="w-1.5 h-4 bg-[#ffd875] rounded-full inline-block"></span>
+                                <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
                                     Danh sách tập
                                 </h3>
-                                <span className="text-xs text-gray-400 bg-[#282b3a] px-2.5 py-1 rounded-full border border-white/5">
+                                <span className="text-xs text-[var(--text-muted)] bg-[var(--bg-tertiary)] px-3 py-1 rounded-full tabular-nums">
                                     {currentServerEpisodes.length} tập
                                 </span>
                             </div>
 
-                            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-8 xl:grid-cols-10 gap-2">
+                            <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 gap-2">
                                 {visibleEpisodes.map((ep) => {
                                     const isCurrent = currentEpisode === ep.number;
                                     return (
                                         <button
                                             key={`${ep.number}-${selectedServer}`}
+                                            type="button"
                                             onClick={() => handleEpisodeClick(ep.number)}
-                                            className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 border text-center ${
+                                            className={`min-h-[44px] py-2 px-2.5 rounded-xl text-xs font-semibold transition-colors border text-center tabular-nums ${
                                                 isCurrent
-                                                    ? 'bg-[#ffd875] text-[#191b24] border-[#ffd875] font-bold shadow-md shadow-[#ffd875]/20 scale-105'
-                                                    : 'bg-[#282b3a] text-gray-300 border-white/5 hover:bg-[#323649] hover:text-white'
+                                                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)] border-[var(--accent)] font-bold'
+                                                    : 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)]'
                                             }`}
                                         >
                                             {ep.title && ep.title !== '0' && !ep.title.startsWith('0') && !ep.title.startsWith('Tập 0')
@@ -1607,8 +1598,9 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
 
                             {currentServerEpisodes.length > 30 && (
                                 <button
+                                    type="button"
                                     onClick={() => setExpanded(!expanded)}
-                                    className="flex items-center gap-1.5 text-xs font-semibold text-[#ffd875] hover:underline mx-auto pt-2"
+                                    className="min-h-[40px] flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline mx-auto pt-1"
                                 >
                                     {expanded ? (
                                         <>Thu gọn <ChevronUp className="w-4 h-4" /></>
@@ -1620,21 +1612,19 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                         </div>
                     )}
 
-                    {/* Comments Section */}
-                    <div className="bg-[#202331] rounded-xl sm:rounded-2xl p-4 sm:p-5 border border-white/5 space-y-4 sm:space-y-5">
-                        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                    {/* Comments */}
+                    <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-5">
+                        <div className="flex items-center justify-between border-b border-[var(--separator)] pb-3">
                             <div className="flex items-center gap-2">
-                                <MessageSquare className="w-5 h-5 text-[#ffd875]" />
-                                <h3 className="text-base md:text-lg font-bold text-white">Bình luận ({comments.length})</h3>
+                                <MessageSquare className="w-5 h-5 text-[var(--accent)]" />
+                                <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)] tabular-nums">
+                                    Bình luận ({comments.length})
+                                </h3>
                             </div>
-                            <span className="text-xs text-gray-400 hover:text-gray-200 cursor-pointer">
-                                Nội quy bình luận
-                            </span>
                         </div>
 
-                        {/* Comment input form */}
                         <div className="flex gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center font-bold text-sm text-[#191b24] flex-shrink-0 shadow-md">
+                            <div className="w-10 h-10 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center font-bold text-sm shrink-0">
                                 U
                             </div>
                             <div className="flex-1 space-y-2">
@@ -1642,13 +1632,14 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                     value={newComment}
                                     onChange={(e) => setNewComment(e.target.value)}
                                     placeholder="Viết bình luận của bạn..."
-                                    className="w-full bg-[#191b24] rounded-xl p-3 text-sm text-gray-200 border border-white/10 focus:border-[#ffd875] focus:outline-none transition-all placeholder:text-gray-500 resize-none h-20"
+                                    className="w-full bg-[var(--bg-tertiary)] rounded-2xl p-3 text-sm text-[var(--text-primary)] border border-[var(--border-subtle)] focus:border-[var(--accent)] focus:outline-none placeholder:text-[var(--text-muted)] resize-none h-20"
                                 />
                                 <div className="flex justify-end">
                                     <button
+                                        type="button"
                                         onClick={handleSendComment}
                                         disabled={!newComment.trim()}
-                                        className="flex items-center gap-1.5 px-4 py-2 bg-[#ffd875] hover:bg-[#e6c15c] text-[#191b24] font-bold text-xs rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
+                                        className="min-h-[40px] flex items-center gap-1.5 px-5 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-semibold text-xs rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <Send className="w-3.5 h-3.5" />
                                         <span>Gửi bình luận</span>
@@ -1657,30 +1648,27 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                             </div>
                         </div>
 
-                        {/* Comments list */}
-                        <div className="space-y-4 pt-2">
+                        <div className="space-y-4 pt-1">
                             {comments.map((c) => (
-                                <div key={c.id} className="flex gap-3 text-xs border-b border-white/5 pb-4 last:border-0 last:pb-0">
-                                    <div className="w-9 h-9 rounded-full bg-[#282b3a] border border-white/10 flex items-center justify-center font-bold text-white flex-shrink-0">
+                                <div key={c.id} className="flex gap-3 text-xs border-b border-[var(--separator)] pb-4 last:border-0 last:pb-0">
+                                    <div className="w-9 h-9 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] flex items-center justify-center font-bold text-[var(--text-primary)] shrink-0">
                                         {c.user.charAt(0).toUpperCase()}
                                     </div>
                                     <div className="flex-1 space-y-1">
                                         <div className="flex items-center gap-2">
-                                            <span className="font-bold text-white text-sm">{c.user}</span>
-                                            <span className="text-[10px] bg-[#ffd875]/20 text-[#ffd875] px-1.5 py-0.5 rounded font-semibold">Thành viên</span>
-                                            <span className="text-gray-500 text-[11px]">{c.time}</span>
+                                            <span className="font-semibold text-[var(--text-primary)] text-sm">{c.user}</span>
+                                            <span className="text-[11px] bg-[var(--accent-bg)] text-[var(--accent)] px-2 py-0.5 rounded-full font-semibold">Thành viên</span>
+                                            <span className="text-[var(--text-dim)] text-[11px]">{c.time}</span>
                                         </div>
-                                        <p className="text-gray-300 leading-relaxed">{c.text}</p>
-                                        <div className="flex items-center gap-4 pt-1 text-gray-400">
+                                        <p className="text-[var(--text-secondary)] leading-relaxed text-sm">{c.text}</p>
+                                        <div className="flex items-center gap-4 pt-1 text-[var(--text-muted)]">
                                             <button
+                                                type="button"
                                                 onClick={() => handleLikeComment(c.id)}
-                                                className="flex items-center gap-1 hover:text-[#ffd875] transition-colors"
+                                                className="inline-flex items-center gap-1 hover:text-[var(--accent)] transition-colors tabular-nums"
                                             >
                                                 <ThumbsUp className="w-3.5 h-3.5" />
                                                 <span>{c.likes > 0 ? c.likes : 'Thích'}</span>
-                                            </button>
-                                            <button className="hover:text-white transition-colors">
-                                                Trả lời
                                             </button>
                                         </div>
                                     </div>
@@ -1690,27 +1678,24 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                     </div>
                 </div>
 
-                {/* Right Column: 4 cols (Rating, Cast, Recommendations) */}
-                <div className="lg:col-span-4 space-y-6">
-                    {/* Rating box */}
-                    <div className="bg-[#202331] rounded-2xl p-5 border border-white/5 space-y-3">
-                        <h4 className="text-xs uppercase tracking-wider text-gray-400 font-bold">Đánh giá phim</h4>
-                        <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-black text-[#ffd875]">{movie.rating || '9.8'}</span>
-                            <span className="text-xs text-gray-400">/ 10</span>
-                            <div className="flex items-center text-[#ffd875] ml-auto">
+                {/* Right Column: Rating, Cast, Recommendations */}
+                <div className="lg:col-span-4 space-y-5">
+                    <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-3">
+                        <h4 className="text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold">Đánh giá phim</h4>
+                        <div className="flex items-baseline gap-2 tabular-nums">
+                            <span className="text-3xl font-bold text-[var(--accent)]">{movie.rating || '9.0'}</span>
+                            <span className="text-xs text-[var(--text-muted)]">/ 10</span>
+                            <div className="flex items-center text-[var(--accent)] ml-auto">
                                 {[1, 2, 3, 4, 5].map(i => (
                                     <Star key={i} className="w-4 h-4 fill-current" />
                                 ))}
                             </div>
                         </div>
-                        <p className="text-xs text-gray-400">Dựa trên 4,520 lượt đánh giá</p>
                     </div>
 
-                    {/* Cast (Diễn viên) */}
                     {castMembers.length > 0 && (
-                        <div className="bg-[#202331] rounded-2xl p-5 border border-white/5 space-y-4">
-                            <h4 className="text-xs uppercase tracking-wider text-gray-400 font-bold">Diễn viên</h4>
+                        <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-4">
+                            <h4 className="text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold">Diễn viên</h4>
                             <div className="grid grid-cols-3 gap-3">
                                 {castMembers.slice(0, 6).map((actor, idx) => {
                                     const actorSlug = actor.slug || actor.name.trim();
@@ -1718,28 +1703,26 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                                         <Link
                                             key={idx}
                                             to={`/dien-vien/${encodeURIComponent(actorSlug)}`}
-                                            className="flex flex-col items-center text-center group cursor-pointer"
+                                            className="flex flex-col items-center text-center group"
                                         >
-                                            <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white/10 group-hover:border-[#ffd875] transition-all mb-2 bg-[#282b3a] flex items-center justify-center relative shadow-md">
+                                            <div className="w-14 h-14 rounded-full overflow-hidden border border-[var(--border-subtle)] group-hover:border-[var(--accent)] transition-colors mb-2 bg-[var(--bg-tertiary)] flex items-center justify-center relative">
                                                 {actor.avatar ? (
                                                     <img
                                                         src={getProxyUrl(actor.avatar, 150)}
                                                         alt={actor.name}
-                                                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                                                        onError={(e) => {
-                                                            e.currentTarget.style.display = 'none';
-                                                        }}
+                                                        className="w-full h-full object-cover"
+                                                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                                     />
                                                 ) : null}
-                                                <span className="text-sm font-bold text-gray-300 group-hover:text-[#ffd875] absolute -z-0">
+                                                <span className="text-sm font-bold text-[var(--text-secondary)] absolute -z-0">
                                                     {actor.name.trim().charAt(0)}
                                                 </span>
                                             </div>
-                                            <span className="text-xs text-gray-300 font-medium line-clamp-2 group-hover:text-[#ffd875] transition-colors leading-tight">
+                                            <span className="text-xs text-[var(--text-primary)] font-medium line-clamp-2 group-hover:text-[var(--accent)] transition-colors leading-tight">
                                                 {actor.name.trim()}
                                             </span>
                                             {actor.character && (
-                                                <span className="text-[10px] text-gray-400 line-clamp-1 mt-0.5">
+                                                <span className="text-[11px] text-[var(--text-muted)] line-clamp-1 mt-0.5">
                                                     {actor.character}
                                                 </span>
                                             )}
@@ -1750,37 +1733,36 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
                         </div>
                     )}
 
-                    {/* Recommendations (Đề xuất cho bạn) */}
                     {recommendedMovies.length > 0 && (
-                        <div className="bg-[#202331] rounded-2xl p-5 border border-white/5 space-y-4">
-                            <h4 className="text-xs uppercase tracking-wider text-gray-400 font-bold">Đề xuất cho bạn</h4>
-                            <div className="space-y-3">
+                        <div className="bg-[var(--bg-secondary)] rounded-2xl p-5 border border-[var(--border-subtle)] space-y-3">
+                            <h4 className="text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold">Đề xuất cho bạn</h4>
+                            <div className="space-y-2">
                                 {recommendedMovies.slice(0, 6).map((rec) => (
                                     <Link
                                         key={rec.id || rec.slug}
                                         to={`/phim/${rec.slug}`}
-                                        className="flex items-center gap-3 group rounded-xl p-2 hover:bg-white/5 transition-all"
+                                        className="flex items-center gap-3 group rounded-xl p-2 hover:bg-[var(--bg-tertiary)] transition-colors"
                                     >
-                                        <div className="w-14 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-[#191b24] relative">
+                                        <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]">
                                             <img
                                                 src={getProxyUrl(rec.thumbnail || rec.backdrop, 160)}
                                                 alt={rec.title}
-                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                className="w-full h-full object-cover"
                                             />
                                         </div>
                                         <div className="flex-1 min-w-0 space-y-1">
-                                            <h5 className="text-xs font-bold text-gray-200 group-hover:text-[#ffd875] transition-colors line-clamp-2 leading-snug">
+                                            <h5 className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-2 leading-snug">
                                                 {rec.title}
                                             </h5>
-                                            <p className="text-[11px] text-gray-400 truncate">
+                                            <p className="text-[11px] text-[var(--text-muted)] truncate">
                                                 {rec.original_title || rec.year}
                                             </p>
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[10px] bg-[#ffd875]/20 text-[#ffd875] px-1.5 py-0.5 rounded font-bold">
+                                            <div className="flex items-center gap-2 tabular-nums">
+                                                <span className="text-[11px] bg-[var(--accent-bg)] text-[var(--accent)] px-1.5 py-0.5 rounded font-semibold">
                                                     {rec.quality || 'HD'}
                                                 </span>
-                                                <span className="text-[10px] text-gray-400">
-                                                    {rec.year || '2025'}
+                                                <span className="text-[11px] text-[var(--text-muted)]">
+                                                    {rec.year || '2026'}
                                                 </span>
                                             </div>
                                         </div>
@@ -1793,35 +1775,33 @@ export const WatchPage = ({ slug, episode }: { slug: string, episode: string }) 
             </div>
 
             {/* Related Row */}
-            <div className={`space-y-8 pt-8 border-t border-white/5 my-8 ${theaterMode ? 'max-w-7xl mx-auto px-4' : ''}`}>
+            <div className={`pt-6 border-t border-[var(--separator)] my-6 ${theaterMode ? 'max-w-7xl mx-auto px-4' : ''}`}>
                 <MovieRow title="Có thể bạn sẽ thích" category={movie.category || 'phim-le'} limit={10} key={`related-${movie.slug}`} />
             </div>
         </div>
 
-        {/* Scroll to top floating button */}
+        {/* Scroll to top */}
         {showScrollTop && (
             <button
+                type="button"
                 onClick={handleScrollTop}
-                className="fixed bottom-8 right-8 z-40 flex items-center gap-2 px-4 py-2.5 bg-[#202331]/95 hover:bg-[#ffd875] hover:text-[#191b24] text-white rounded-full border border-white/10 shadow-2xl backdrop-blur-md transition-all text-xs font-bold"
+                className="fixed bottom-24 md:bottom-8 right-6 z-40 min-h-[44px] flex items-center gap-2 px-4 py-2 liquid-glass text-[var(--text-primary)] hover:text-[var(--accent)] rounded-full transition-colors text-xs font-semibold"
                 aria-label="Đầu trang"
             >
                 <ArrowUp className="w-4 h-4" />
-                <span className="hidden sm:inline">ĐẦU TRANG</span>
+                <span className="hidden sm:inline">Đầu trang</span>
             </button>
         )}
 
         {/* Toast Notification */}
         {toast.visible && (
             <div className="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-50 animate-slide-up">
-                <div className="flex items-center gap-2.5 px-5 py-3 bg-[#202331] border border-[#ffd875]/30 text-white rounded-2xl shadow-2xl backdrop-blur-xl">
-                    <Bookmark size={16} className="text-[#ffd875] flex-shrink-0" />
+                <div className="flex items-center gap-2.5 px-5 py-3 liquid-glass text-[var(--text-primary)] rounded-full">
+                    <Bookmark size={16} className="text-[var(--accent)] shrink-0" />
                     <p className="text-sm font-medium">{toast.message}</p>
                 </div>
             </div>
         )}
-
-        {/* RoPhim Footer */}
-        <Footer />
-    </div>
+    </Layout>
 );
 };

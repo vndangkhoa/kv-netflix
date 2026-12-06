@@ -21,6 +21,7 @@ frontend-react/dist/
 *.png
 !**/res/**/*.png
 !synology/**/*.PNG
+!frontend-react/public/*.png
 *.spk
 debug_*.py
 build_log*.txt

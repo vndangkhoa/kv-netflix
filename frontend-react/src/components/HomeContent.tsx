@@ -8,7 +8,7 @@ import { Hero } from './Hero';
 import { ChartColumns } from './ChartColumns';
 import { FAQSection } from './FAQSection';
 import { MobileGenreBar } from './MobileGenreBar';
-import { CATEGORIES, GENRES } from '../constants';
+import { CATEGORIES, GENRES, COUNTRIES } from '../constants';
 import { useLang } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -147,7 +147,7 @@ export const HomeContent = () => {
     }, [loading, fetchingMore, hasMore]);
 
     const getTitle = () => {
-        if (query) return `Kết quả cho "${query}"`;
+        if (query) return `${lang === 'vi' ? 'Kết quả cho' : 'Results for'} "${query}"`;
         if (category === 'phim-le') return t.movies;
         if (category === 'phim-bo') return t.series;
         if (category === 'hoat-hinh') return t.animation;
@@ -169,18 +169,17 @@ export const HomeContent = () => {
     const lastWatched = watchHistory.length > 0 ? watchHistory[0] : null;
     const recommendations = useSmartRecommendations(watchHistory);
 
-    // ── Filtered View (search / category) ────────────────────────────
+    // Filtered View (search / category) — offset below fixed top toolbar
     if (isFiltered) {
         return (
-            <div>
+            <div className="pt-14 sm:pt-16">
                 <MobileGenreBar />
-                <div className="px-4 sm:px-6 lg:px-12 pt-4 pb-12">
-                    <h2 className="text-xl font-bold mb-6 flex items-center gap-3 text-[var(--text-primary)]">
-                        <span className="w-1 h-6 bg-accent rounded-full" />
+                <div className="px-4 sm:px-6 lg:px-10 pt-5 pb-12">
+                    <h1 className="text-xl sm:text-2xl font-bold mb-6 tracking-tight text-[var(--text-primary)]">
                         {getTitle()}
-                    </h2>
+                    </h1>
 
-                    <div className="grid grid-cols-3 min-[400px]:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                         {movies.map((movie, index) => (
                             <MovieCard key={`${movie.id}-${index}`} movie={movie} />
                         ))}
@@ -189,16 +188,16 @@ export const HomeContent = () => {
                     <div ref={lastElementRef} className="h-10 w-full" />
 
                     {loading && (
-                        <div className="grid grid-cols-3 min-[400px]:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4 mt-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4 mt-4">
                             {[...Array(12)].map((_, i) => (
-                                <div key={i} className="aspect-[2/3] bg-[var(--bg-elevated)] rounded-lg animate-pulse" />
+                                <div key={i} className="aspect-[2/3] bg-[var(--bg-tertiary)] rounded-2xl animate-pulse" />
                             ))}
                         </div>
                     )}
 
                     {!loading && movies.length === 0 && (
-                        <div className="text-center py-16 text-[var(--text-muted)]">
-                            {t.exploreEmpty}
+                        <div className="rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] text-center py-16 px-4 text-[var(--text-muted)]">
+                            {t.noResults}
                         </div>
                     )}
                 </div>
@@ -206,17 +205,28 @@ export const HomeContent = () => {
         );
     }
 
-    // ── Home View (curated rows) ─────────────────────────────────────
+    // Home View (curated rows)
     return (
-        <div className="space-y-10 pb-12">
-            {/* Hero Carousel Banner at the very top */}
+        <div className="space-y-8 sm:space-y-10 pb-10">
             {movies.length > 0 ? (
-                <div className="-mt-14 relative z-10">
-                    <Hero movies={movies.slice(0, 5)} />
+                <Hero movies={movies.slice(0, 5)} />
+            ) : loading ? (
+                <div
+                    aria-hidden="true"
+                    className="relative w-full h-[64vh] sm:h-[70vh] lg:h-[78vh] min-h-[460px] max-h-[820px] bg-[var(--bg-secondary)] animate-pulse flex items-end pb-12 sm:pb-14 lg:pb-16 px-4 sm:px-8 lg:px-12"
+                >
+                    <div className="max-w-xl w-full space-y-4">
+                        <div className="h-4 w-40 rounded-full bg-[var(--bg-tertiary)]" />
+                        <div className="h-12 w-3/4 rounded-2xl bg-[var(--bg-tertiary)]" />
+                        <div className="flex gap-3 pt-1">
+                            <div className="h-11 w-32 rounded-full bg-[var(--bg-tertiary)]" />
+                            <div className="h-11 w-28 rounded-full bg-[var(--bg-tertiary)]" />
+                        </div>
+                    </div>
                 </div>
-            ) : !loading && (
-                <div className="px-4 sm:px-6 lg:px-12 pt-4">
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)]/90 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            ) : (
+                <div className="pt-20 sm:pt-24 px-4 sm:px-6 lg:px-10">
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-secondary)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="space-y-1">
                             <h2 className="text-base font-semibold flex items-center gap-2 text-[var(--text-primary)]">
                                 <Puzzle className="w-5 h-5 text-[var(--accent)]" />
@@ -228,7 +238,7 @@ export const HomeContent = () => {
                         </div>
                         <Link
                             to="/extensions"
-                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-black font-semibold text-sm shrink-0 hover:opacity-90 transition-opacity"
+                            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold text-sm shrink-0 hover:bg-[var(--accent-hover)] transition-colors"
                         >
                             <Puzzle className="w-4 h-4" />
                             Configure Sources
@@ -237,14 +247,11 @@ export const HomeContent = () => {
                 </div>
             )}
 
-            {/* Mobile Genre Quick Filter Bar */}
             <MobileGenreBar />
 
-            {/* Community charts: Trending / Favorite / Hot Genres */}
             {isNewLayout && <ChartColumns />}
 
-            <div className="px-4 sm:px-6 lg:px-12 space-y-10">
-                {/* Personal Section */}
+            <div className="px-4 sm:px-6 lg:px-10 space-y-8 sm:space-y-10">
                 {(continueWatching.length > 0 || savedMovies.length > 0) && (
                     <section>
                         {continueWatching.length > 0 && (
@@ -269,7 +276,6 @@ export const HomeContent = () => {
                     </section>
                 )}
 
-                {/* Smart Recommendations */}
                 {recommendations.length > 0 && (
                     <section>
                         {recommendations.map(rec => (
@@ -278,7 +284,6 @@ export const HomeContent = () => {
                     </section>
                 )}
 
-                {/* Director / Cast Suggestions */}
                 {lastWatched && (lastWatched.director || (lastWatched.cast && lastWatched.cast.length > 0)) && (
                     <section>
                         {lastWatched.director && (
@@ -300,7 +305,6 @@ export const HomeContent = () => {
                     </section>
                 )}
 
-                {/* New Updates */}
                 <section>
                     <MovieRow
                         rowId="latestUpdates"
@@ -312,23 +316,21 @@ export const HomeContent = () => {
                     />
                 </section>
 
-                {/* Top 10 by Category */}
                 <section>
                     {CATEGORIES.filter(c => c.id !== 'my-list').map((cat) => (
-                            <MovieRow
-                                key={cat.id}
-                                rowId={`cat-${cat.id}`}
-                                title={`Top 10 ${cat.id === 'han-quoc' ? 'K-drama' : cat.id === 'trung-quoc' ? 'C-drama' : t[cat.nameKey as keyof typeof t] || cat.nameKey}`}
-                                category={cat.id}
-                                limit={10}
-                                cardAspect="poster"
-                                excludeIds={getExcludeIds(`cat-${cat.id}`)}
-                                onMoviesLoaded={handleRowMoviesLoaded}
-                            />
+                        <MovieRow
+                            key={cat.id}
+                            rowId={`cat-${cat.id}`}
+                            title={`Top 10 ${cat.id === 'han-quoc' ? 'K-drama' : cat.id === 'trung-quoc' ? 'C-drama' : t[cat.nameKey as keyof typeof t] || cat.nameKey}`}
+                            category={cat.id}
+                            limit={10}
+                            cardAspect="poster"
+                            excludeIds={getExcludeIds(`cat-${cat.id}`)}
+                            onMoviesLoaded={handleRowMoviesLoaded}
+                        />
                     ))}
                 </section>
 
-                {/* Genre Rows */}
                 <section>
                     {GENRES.slice(0, 8).map(g => (
                         <MovieRow
@@ -343,7 +345,6 @@ export const HomeContent = () => {
                 </section>
             </div>
 
-            {/* FAQ section (mamphim style) */}
             {isNewLayout && <FAQSection />}
         </div>
     );

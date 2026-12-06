@@ -5,12 +5,6 @@ import type { Movie } from '../types';
 import { GENRES } from '../constants';
 import { useLang } from '../context/LanguageContext';
 
-// Rotating pill palette cloned from mamphim .chart-list colors
-const GENRE_PILL_COLORS = [
-    '#742d4b', '#387fda', '#7356b1', '#91ab47', '#a98762',
-    '#218a8f', '#9616d1', '#c9512c', '#616994', '#b8860b',
-];
-
 interface ChartColumn {
     id: string;
     titleKey: 'chartTrending' | 'chartFavorite' | 'chartHotGenre';
@@ -21,7 +15,7 @@ interface ChartColumn {
 const COLUMNS: ChartColumn[] = [
     { id: 'trending', titleKey: 'chartTrending', icon: Clapperboard, link: '/?category=phim-le' },
     { id: 'favorite', titleKey: 'chartFavorite', icon: HeartHandshake, link: '/?category=phim-bo' },
-    { id: 'hot-genre', titleKey: 'chartHotGenre', icon: FolderPlus, link: '/' },
+    { id: 'hot-genre', titleKey: 'chartHotGenre', icon: FolderPlus, link: '/danh-sach' },
 ];
 
 const getRawImageUrl = (url: string | undefined) => {
@@ -84,37 +78,43 @@ export const ChartColumns = () => {
         return () => { cancelled = true; };
     }, []);
 
-    const renderChartItems = (movies: Movie[] | undefined) => {
-        if (!movies) {
+    const renderChartItems = (list: Movie[] | undefined) => {
+        if (!list) {
             return (
-                <div className="text-xs text-[var(--text-dim)] py-6 text-center">{t.loading}</div>
+                <div className="text-xs text-[var(--text-muted)] py-6 text-center">{t.loading}</div>
             );
         }
-        if (movies.length === 0) {
+        if (list.length === 0) {
             return (
-                <div className="text-xs text-[var(--text-dim)] py-6 text-center">No active media source configured</div>
+                <div className="text-xs text-[var(--text-muted)] py-6 text-center">No active media source configured</div>
             );
         }
-        return movies.map((m, i) => (
+        return list.map((m, i) => (
             <Link
                 key={`${m.id}-${i}`}
-                to={`/watch/${m.slug}`}
+                to={`/phim/${m.slug}`}
                 tabIndex={0}
-                className="flex items-center gap-3 h-[50px] group/item rounded-lg hover:bg-white/5 px-1 -mx-1 transition-colors"
+                className="flex items-center gap-3 min-h-[48px] py-1.5 group/item rounded-xl hover:bg-[var(--bg-tertiary)]/80 px-2 -mx-2 transition-colors"
             >
-                <span className="opacity-30 font-semibold text-lg w-4 shrink-0">{i + 1}</span>
+                <span className="text-[var(--text-dim)] font-semibold text-sm w-5 text-center shrink-0 tabular-nums">
+                    {i + 1}
+                </span>
                 {m.thumbnail && (
                     <img
-                        src={`/api/images/proxy?url=${encodeURIComponent(getRawImageUrl(m.thumbnail))}&width=60`}
+                        src={`/api/images/proxy?url=${encodeURIComponent(getRawImageUrl(m.thumbnail))}&width=80`}
                         alt=""
                         loading="lazy"
-                        className="w-[25px] h-[37px] object-cover clip-mamphim shrink-0 bg-[var(--bg-3)]"
+                        className="w-7 h-10 object-cover rounded-md shrink-0 bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]"
                     />
                 )}
-                <span className="text-white flex-1 truncate text-sm group-hover/item:text-[var(--accent)] transition-colors">
+                <span className="text-[var(--text-primary)] flex-1 truncate text-sm font-medium group-hover/item:text-[var(--accent)] transition-colors">
                     {m.title}
                 </span>
-                {m.quality && <span className="text-[10px] text-[var(--text-dim)] shrink-0">{m.quality}</span>}
+                {m.quality && (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--bg-tertiary)] text-[var(--text-secondary)] shrink-0">
+                        {m.quality}
+                    </span>
+                )}
             </Link>
         ));
     };
@@ -125,17 +125,17 @@ export const ChartColumns = () => {
                 key={g.id}
                 to={`/?category=${g.id}`}
                 tabIndex={0}
-                className="flex items-center gap-3 h-[50px] group/item rounded-lg hover:bg-white/5 px-1 -mx-1 transition-colors"
+                className="flex items-center gap-3 min-h-[48px] py-1.5 group/item rounded-xl hover:bg-[var(--bg-tertiary)]/80 px-2 -mx-2 transition-colors"
             >
-                <span className="opacity-30 font-semibold text-lg w-4 shrink-0">{i + 1}</span>
-                <span
-                    className="text-white rounded-full h-7 px-3 flex items-center text-xs shrink-0"
-                    style={{ backgroundColor: GENRE_PILL_COLORS[i % GENRE_PILL_COLORS.length] }}
-                >
-                    {lang === 'vi' ? g.vi : g.en}
+                <span className="text-[var(--text-dim)] font-semibold text-sm w-5 text-center shrink-0 tabular-nums">
+                    {i + 1}
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--accent-bg)] text-[var(--accent)] text-xs font-semibold shrink-0">
+                    <g.icon size={12} />
+                    <span>{lang === 'vi' ? g.vi : g.en}</span>
                 </span>
                 {genreSamples[g.id] && (
-                    <span className="text-white/80 truncate text-sm flex-1 min-w-0 group-hover/item:text-[var(--accent)] transition-colors">
+                    <span className="text-[var(--text-secondary)] truncate text-xs flex-1 min-w-0 group-hover/item:text-[var(--text-primary)] transition-colors">
                         {genreSamples[g.id]}
                     </span>
                 )}
@@ -144,20 +144,25 @@ export const ChartColumns = () => {
     );
 
     return (
-        <section className="px-4 sm:px-6 lg:px-12">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
+        <section className="px-4 sm:px-6 lg:px-10">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
                 {COLUMNS.map(col => (
-                    <div key={col.id} className="rounded-xl p-4 sm:p-5 border border-[var(--border-subtle)] bg-[var(--bg-secondary)]/60">
-                        <div className="flex items-center gap-2.5 mb-3">
+                    <div
+                        key={col.id}
+                        className="rounded-2xl p-4 sm:p-5 border border-[var(--border-subtle)] bg-[var(--bg-secondary)]"
+                    >
+                        <div className="flex items-center gap-2.5 mb-3 pb-2.5 border-b border-[var(--separator)]">
                             <col.icon size={17} className="text-[var(--accent)] shrink-0" />
-                            <span className="text-white font-semibold text-sm flex-1">{t[col.titleKey]}</span>
+                            <h3 className="text-[var(--text-primary)] font-semibold text-sm flex-1">
+                                {t[col.titleKey]}
+                            </h3>
                             <Link
                                 to={col.link}
                                 tabIndex={0}
-                                className="flex items-center gap-0.5 text-[11px] text-white/50 hover:text-[var(--accent)] transition-colors shrink-0"
+                                className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors shrink-0"
                             >
-                                {t.viewMore}
-                                <ChevronRight size={12} />
+                                <span>{t.viewMore}</span>
+                                <ChevronRight size={13} />
                             </Link>
                         </div>
                         <div className="flex flex-col">

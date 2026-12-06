@@ -1,17 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Heart, Plus, Check, Share2, MessageSquare, Star, Film, Eye, Sparkles } from 'lucide-react';
+import { Play, Heart, Check, Share2, MessageSquare, Star } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { MovieCard } from '../components/MovieCard';
 import { useMyList } from '../hooks/useMyList';
-import { useAuth } from '../context/AuthContext';
+import { useLang } from '../context/LanguageContext';
 import type { MovieDetail, Episode, Movie } from '../types';
 
 export const MovieDetailPage: React.FC = () => {
     const { slug } = useParams<{ slug: string }>();
     const navigate = useNavigate();
     const { addToList, removeFromList, isSaved } = useMyList();
-    const { isAuthenticated } = useAuth();
+    const { lang } = useLang();
+    const isVi = lang === 'vi';
 
     const [movie, setMovie] = useState<MovieDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -21,6 +22,7 @@ export const MovieDetailPage: React.FC = () => {
     const [isCompact, setIsCompact] = useState(false);
     const [commentText, setCommentText] = useState('');
     const [isSpoiler, setIsSpoiler] = useState(false);
+    const [comments, setComments] = useState<{ id: string; text: string; spoiler: boolean }[]>([]);
     const [recommended, setRecommended] = useState<Movie[]>([]);
     const [copied, setCopied] = useState(false);
 
@@ -48,7 +50,7 @@ export const MovieDetailPage: React.FC = () => {
                 const res = await fetch('/api/videos/home?page=1');
                 if (res.ok) {
                     const data = await res.json();
-                    setRecommended(Array.isArray(data) ? data.slice(0, 10) : []);
+                    setRecommended(Array.isArray(data) ? data.slice(0, 12) : []);
                 }
             } catch { /* ignore */ }
         };
@@ -67,7 +69,6 @@ export const MovieDetailPage: React.FC = () => {
     const hasDubbed = useMemo(() => rawEpisodes.some(isEpisodeDubbed), [rawEpisodes]);
     const hasVietsub = useMemo(() => rawEpisodes.some(ep => !isEpisodeDubbed(ep)), [rawEpisodes]);
 
-    // Automatically default audio mode based on available audio tracks
     useEffect(() => {
         if (hasDubbed && !hasVietsub) {
             setAudioMode('longtieng');
@@ -76,7 +77,6 @@ export const MovieDetailPage: React.FC = () => {
         }
     }, [hasDubbed, hasVietsub]);
 
-    // Unique episodes across the whole movie (deduplicated by episode number)
     const uniqueEpisodes = useMemo(() => {
         const uniqueMap = new Map<number, Episode>();
         for (const ep of rawEpisodes) {
@@ -87,8 +87,6 @@ export const MovieDetailPage: React.FC = () => {
         return Array.from(uniqueMap.values()).sort((a, b) => a.number - b.number);
     }, [rawEpisodes]);
 
-    // Filtered episodes based on active audio mode and deduplicated by episode number
-    // to prevent duplicate buttons from multiple providers (e.g. VSMOV, KKPhim, Ophim)
     const displayedEpisodes = useMemo(() => {
         if (rawEpisodes.length === 0) return [];
 
@@ -121,11 +119,8 @@ export const MovieDetailPage: React.FC = () => {
 
     const handleToggleSave = () => {
         if (!movie) return;
-        if (saved) {
-            removeFromList(movie.id);
-        } else {
-            addToList(movie);
-        }
+        if (saved) removeFromList(movie.id);
+        else addToList(movie);
     };
 
     const handleShare = () => {
@@ -136,22 +131,21 @@ export const MovieDetailPage: React.FC = () => {
                 url: window.location.href,
             }).catch(() => {});
         } else {
-            navigator.clipboard.writeText(window.location.href);
+            navigator.clipboard?.writeText(window.location.href);
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         }
     };
 
-    // Genres parsed as array
     const genreList = movie?.genre
         ? movie.genre.split(',').map(g => g.trim()).filter(Boolean)
         : ['Chính kịch', 'Tình Cảm'];
 
     if (loading) {
         return (
-            <Layout>
-                <div className="min-h-screen flex items-center justify-center bg-[#191b24]">
-                    <div className="w-12 h-12 border-4 border-[#ffd875] border-t-transparent rounded-full animate-spin" />
+            <Layout fullBleedHero>
+                <div className="min-h-screen flex items-center justify-center bg-[var(--bg-primary)]">
+                    <div className="w-10 h-10 border-4 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
                 </div>
             </Layout>
         );
@@ -160,11 +154,16 @@ export const MovieDetailPage: React.FC = () => {
     if (!movie) {
         return (
             <Layout>
-                <div className="min-h-screen flex flex-col items-center justify-center bg-[#191b24] text-white px-4 text-center">
-                    <h2 className="text-2xl font-bold mb-3">Không tìm thấy phim</h2>
-                    <p className="text-[#aaa] mb-6">Nội dung này có thể đã bị gỡ hoặc đường dẫn không đúng.</p>
-                    <Link to="/" className="px-6 py-2.5 rounded-full bg-[#ffd875] text-[#191b24] font-bold text-sm">
-                        Về trang chủ
+                <div className="min-h-[70vh] flex flex-col items-center justify-center bg-[var(--bg-primary)] text-[var(--text-primary)] px-4 text-center">
+                    <h2 className="text-2xl font-bold mb-2">{isVi ? 'Không tìm thấy phim' : 'Title not found'}</h2>
+                    <p className="text-sm text-[var(--text-muted)] mb-6">
+                        {isVi ? 'Nội dung này có thể đã bị gỡ hoặc đường dẫn không đúng.' : 'This title may have been removed or the URL is invalid.'}
+                    </p>
+                    <Link
+                        to="/"
+                        className="min-h-[44px] inline-flex items-center px-6 py-2.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold text-sm"
+                    >
+                        {isVi ? 'Về trang chủ' : 'Back to Home'}
                     </Link>
                 </div>
             </Layout>
@@ -172,326 +171,288 @@ export const MovieDetailPage: React.FC = () => {
     }
 
     return (
-        <Layout>
-            <div className="min-h-screen bg-[#191b24] text-white pb-20">
-                {/* 1. Backdrop atmospheric hero (RoPhim top-detail-wrap) */}
-                <div className="relative w-full h-[550px] md:h-[700px] lg:h-[800px] overflow-hidden bg-[#202331]">
+        <Layout fullBleedHero>
+            <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] pb-16">
+                {/* 1. Full-Bleed Atmospheric Backdrop */}
+                <div className="relative w-full h-[360px] sm:h-[460px] lg:h-[540px] overflow-hidden bg-[var(--bg-secondary)]">
                     {backdropUrl && (
                         <>
-                            {/* Deep blurred ambient backing */}
                             <img
                                 src={backdropUrl}
                                 alt=""
-                                aria-hidden
-                                className="absolute inset-0 w-full h-full object-cover blur-[80px] opacity-25 scale-110"
+                                aria-hidden="true"
+                                className="w-full h-full object-cover object-top sm:object-center opacity-70"
                             />
-                            {/* Masked center backdrop */}
-                            <div
-                                className="absolute inset-0 w-full h-full bg-cover bg-center transition-opacity duration-700 opacity-60"
-                                style={{
-                                    backgroundImage: `url(${backdropUrl})`,
-                                    maskImage: 'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 15%, #000 35%, #000 65%, rgba(0,0,0,0.4) 85%, transparent 100%)',
-                                    WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.4) 15%, #000 35%, #000 65%, rgba(0,0,0,0.4) 85%, transparent 100%)',
-                                }}
-                            />
+                            <div className="absolute top-0 left-0 right-0 h-28 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
+                            <div className="absolute bottom-0 left-0 right-0 h-60 bg-gradient-to-t from-[var(--bg-primary)] via-[var(--bg-primary)]/85 to-transparent pointer-events-none" />
                         </>
                     )}
-
-                    {/* Dotted texture overlay */}
-                    <div className="dotted-overlay absolute inset-0 pointer-events-none" />
-
-                    {/* Top gradient for navbar blending */}
-                    <div className="absolute top-0 left-0 right-0 h-36 bg-gradient-to-b from-[#0f111a] via-[#191b24]/80 to-transparent z-1 pointer-events-none" />
-
-                    {/* Bottom gradient fade into page background */}
-                    <div className="absolute bottom-0 left-0 right-0 h-72 bg-gradient-to-t from-[#191b24] via-[#191b24]/90 to-transparent z-1 pointer-events-none" />
                 </div>
 
-                {/* 2. Floating 2-Column Detail Container (RoPhim detail-container) */}
-                <div className="max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 -mt-72 md:-mt-80 lg:-mt-96 relative z-10">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-                        {/* ── Left Sidebar (dc-side): 4 cols (~420px) ── */}
-                        <div className="lg:col-span-4 xl:col-span-4 glass-rophim-dark rounded-3xl lg:rounded-tr-[3.5rem] p-6 sm:p-8 border border-white/10 shadow-2xl">
-                            <div className="space-y-6">
-                                {/* Poster with nice shadow & rounded corners */}
-                                <div className="relative aspect-[2/3] w-3/4 max-w-[280px] mx-auto rounded-2xl overflow-hidden shadow-2xl shadow-black/80 border border-white/10">
-                                    <img
-                                        src={posterUrl}
-                                        alt={movie.title}
-                                        className="w-full h-full object-cover"
-                                    />
-                                    {movie.quality && (
-                                        <span className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-bold text-white border border-white/10">
-                                            {movie.quality}
-                                        </span>
-                                    )}
-                                </div>
+                {/* 2. Two-Column Foldable-Safe Split Content (Opaque Semantic Surfaces) */}
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 -mt-44 sm:-mt-56 lg:-mt-64 relative z-10">
+                    <div className="fold-split-grid">
+                        {/* Left Column: Poster & Metadata Card (Opaque Surface) */}
+                        <aside className="bg-[var(--bg-secondary)] rounded-3xl p-5 sm:p-6 border border-[var(--border-subtle)] shadow-lg space-y-5">
+                            <div className="relative aspect-[2/3] w-44 sm:w-56 lg:w-full max-w-[260px] mx-auto rounded-2xl overflow-hidden shadow-xl border border-[var(--border-subtle)] bg-[var(--bg-tertiary)]">
+                                <img
+                                    src={posterUrl}
+                                    alt={movie.title}
+                                    className="w-full h-full object-cover"
+                                />
+                                {movie.quality && (
+                                    <span className="absolute top-2.5 left-2.5 bg-black/75 px-2 py-0.5 rounded-md text-[11px] font-semibold text-white border border-white/10">
+                                        {movie.quality}
+                                    </span>
+                                )}
+                            </div>
 
-                                {/* Titles */}
-                                <div className="text-center sm:text-left space-y-1">
-                                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
-                                        {movie.title}
-                                    </h1>
-                                    <p className="text-sm font-semibold text-[#ffd875]">
-                                        {movie.original_title || movie.title}
-                                    </p>
-                                </div>
+                            <div className="text-center lg:text-left space-y-1">
+                                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--text-primary)] leading-tight">
+                                    {movie.title}
+                                </h1>
+                                <p className="text-sm font-medium text-[var(--accent)]">
+                                    {movie.original_title || movie.title}
+                                </p>
+                            </div>
 
-                                {/* Badges list */}
-                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-medium">
-                                    <span className="tag-imdb">{movie.rating || '6.8'}</span>
-                                    <span className="bg-white/10 px-2 py-0.5 rounded text-white border border-white/5">T16</span>
-                                    <span className="bg-white/10 px-2 py-0.5 rounded text-white border border-white/5">{movie.year || 2026}</span>
-                                    <span className="bg-white/10 px-2 py-0.5 rounded text-white border border-white/5">{selectedSeason}</span>
-                                    {uniqueEpisodes.length > 0 && (
-                                        <span className="bg-white/10 px-2 py-0.5 rounded text-white border border-white/5">
-                                            Tập {uniqueEpisodes.length}
-                                        </span>
-                                    )}
-                                </div>
+                            {/* Metadata Badges */}
+                            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 text-xs font-medium tabular-nums">
+                                <span className="tag-imdb">{movie.rating || '7.8'}</span>
+                                <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-md text-[var(--text-secondary)]">
+                                    {movie.year || 2026}
+                                </span>
+                                <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-md text-[var(--text-secondary)]">
+                                    {selectedSeason}
+                                </span>
+                                {uniqueEpisodes.length > 0 && (
+                                    <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-md text-[var(--text-secondary)]">
+                                        {uniqueEpisodes.length} {isVi ? 'tập' : 'ep'}
+                                    </span>
+                                )}
+                            </div>
 
-                                {/* Genre Tags */}
-                                <div className="flex flex-wrap gap-1.5 justify-center sm:justify-start">
-                                    {genreList.map((g, idx) => (
-                                        <span
-                                            key={idx}
-                                            className="bg-[#2f3346]/80 hover:bg-[#3e435c] text-xs px-2.5 py-1 rounded-md text-white/90 transition-colors"
-                                        >
-                                            {g}
-                                        </span>
-                                    ))}
-                                </div>
+                            {/* Genres */}
+                            <div className="flex flex-wrap gap-1.5 justify-center lg:justify-start">
+                                {genreList.map((g, idx) => (
+                                    <span
+                                        key={idx}
+                                        className="bg-[var(--bg-tertiary)] text-xs px-2.5 py-1 rounded-full text-[var(--text-secondary)] font-medium"
+                                    >
+                                        {g}
+                                    </span>
+                                ))}
+                            </div>
 
-                                {/* Completion status pill */}
-                                <div className="inline-flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold px-3 py-1.5 rounded-full">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            {/* Status Pill */}
+                            <div className="flex justify-center lg:justify-start">
+                                <div className="inline-flex items-center gap-2 bg-emerald-500/12 border border-emerald-500/25 text-emerald-500 dark:text-emerald-400 text-xs font-semibold px-3 py-1.5 rounded-full">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                     <span>
                                         {uniqueEpisodes.length <= 1
-                                            ? 'Phim trọn bộ'
+                                            ? (isVi ? 'Phim trọn bộ' : 'Full Movie')
                                             : movie.quality?.toLowerCase().includes('hoàn tất')
-                                                ? `Đã hoàn thành: Trọn bộ ${uniqueEpisodes.length} tập`
-                                                : `Đang phát sóng: Tập ${uniqueEpisodes.length}`}
+                                                ? `${isVi ? 'Hoàn thành' : 'Completed'}: ${uniqueEpisodes.length} ${isVi ? 'tập' : 'eps'}`
+                                                : `${isVi ? 'Đang phát sóng: Tập' : 'Airing: Ep'} ${uniqueEpisodes.length}`}
                                     </span>
                                 </div>
+                            </div>
 
-                                {/* Synopsis */}
-                                <div className="space-y-2 pt-4 border-t border-white/10">
-                                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">Giới thiệu:</h3>
-                                    <p
-                                        className="text-xs sm:text-sm leading-relaxed text-[#ccc] font-light max-h-36 overflow-y-auto pr-1"
-                                        dangerouslySetInnerHTML={{ __html: movie.description || 'Chưa có thông tin giới thiệu.' }}
-                                    />
+                            {/* Synopsis */}
+                            <div className="space-y-2 pt-4 border-t border-[var(--separator)]">
+                                <h2 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                                    {isVi ? 'Giới thiệu' : 'Synopsis'}
+                                </h2>
+                                <p
+                                    className="text-sm leading-relaxed text-[var(--text-secondary)] max-h-40 overflow-y-auto pr-1"
+                                    dangerouslySetInnerHTML={{ __html: movie.description || (isVi ? 'Chưa có thông tin giới thiệu.' : 'No synopsis available.') }}
+                                />
+                            </div>
+
+                            {/* Grouped Metadata Table */}
+                            <div className="divide-y divide-[var(--separator)] pt-2 border-t border-[var(--separator)] text-xs sm:text-sm">
+                                <div className="flex justify-between py-2.5 gap-3">
+                                    <span className="text-[var(--text-muted)]">{isVi ? 'Thời lượng' : 'Runtime'}</span>
+                                    <span className="text-[var(--text-primary)] font-medium tabular-nums">{movie.time || `${movie.duration || 45}m`}</span>
                                 </div>
-
-                                {/* Metadata List */}
-                                <div className="space-y-2 pt-4 border-t border-white/10 text-xs sm:text-sm">
-                                    <div className="flex justify-between py-1">
-                                        <span className="text-[#888]">Thời lượng:</span>
-                                        <span className="text-white font-medium">{movie.time || `${movie.duration || 45}m`}</span>
-                                    </div>
-                                    <div className="flex justify-between py-1">
-                                        <span className="text-[#888]">Quốc gia:</span>
-                                        <span className="text-white font-medium">{movie.country || 'Hàn Quốc'}</span>
-                                    </div>
-                                    <div className="flex justify-between py-1">
-                                        <span className="text-[#888]">Đạo diễn:</span>
-                                        <span className="text-white font-medium">{movie.director || 'Đang cập nhật'}</span>
-                                    </div>
+                                <div className="flex justify-between py-2.5 gap-3">
+                                    <span className="text-[var(--text-muted)]">{isVi ? 'Quốc gia' : 'Country'}</span>
+                                    <span className="text-[var(--text-primary)] font-medium">{movie.country || 'N/A'}</span>
+                                </div>
+                                <div className="flex justify-between py-2.5 gap-3">
+                                    <span className="text-[var(--text-muted)]">{isVi ? 'Đạo diễn' : 'Director'}</span>
+                                    <span className="text-[var(--text-primary)] font-medium text-right">{movie.director || (isVi ? 'Đang cập nhật' : 'Updating')}</span>
                                 </div>
                             </div>
-                        </div>
+                        </aside>
 
-                        {/* ── Right Content (dc-main): 8 cols ── */}
-                        <div className="lg:col-span-8 xl:col-span-8 glass-rophim rounded-3xl lg:rounded-tl-[3.5rem] p-6 sm:p-8 border border-white/10 shadow-2xl flex flex-col space-y-8">
-                            {/* Top Action Bar */}
-                            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/10">
-                                <div className="flex flex-wrap items-center gap-3">
-                                    {/* Primary Play Button */}
+                        {/* Right Column: Actions, Segmented Tabs & Comments (Opaque Surface) */}
+                        <div className="bg-[var(--bg-secondary)] rounded-3xl p-5 sm:p-7 border border-[var(--border-subtle)] shadow-lg flex flex-col space-y-7">
+                            {/* Top Action Row */}
+                            <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-[var(--separator)]">
+                                <div className="flex flex-wrap items-center gap-2.5">
                                     <button
+                                        type="button"
                                         onClick={() => navigate(`/watch/${movie.slug}/${firstEp}`)}
-                                        className="primary-gradient font-bold px-6 py-3 rounded-full flex items-center gap-2.5 shadow-xl hover:scale-105 transition-all text-sm group"
+                                        className="min-h-[46px] px-6 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] font-semibold text-sm inline-flex items-center gap-2.5 shadow-md transition-colors active:scale-95"
                                     >
-                                        <Play className="w-5 h-5 fill-[#191b24] text-[#191b24]" />
-                                        <div className="text-left">
-                                            <div className="text-xs uppercase tracking-wider leading-none">Xem Phim</div>
-                                            <div className="text-[10px] font-normal opacity-80 leading-none mt-0.5">Tập 1</div>
-                                        </div>
+                                        <Play className="w-4 h-4 fill-current" />
+                                        <span>{isVi ? `Xem Tập ${firstEp}` : `Watch Ep ${firstEp}`}</span>
                                     </button>
 
-                                    {/* Action Icons */}
                                     <button
+                                        type="button"
                                         onClick={handleToggleSave}
-                                        className={`flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all ${saved ? 'text-[#ffd875]' : 'text-white'}`}
-                                        title={saved ? 'Đã yêu thích' : 'Yêu thích'}
+                                        className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                                            saved
+                                                ? 'bg-[var(--accent-bg)] border-[var(--accent)]/40 text-[var(--accent)]'
+                                                : 'bg-[var(--bg-tertiary)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                                        }`}
                                     >
-                                        <Heart size={18} className={saved ? 'fill-[#ffd875]' : ''} />
-                                        <span className="text-[9px] mt-0.5">Yêu thích</span>
+                                        {saved ? <Check size={16} /> : <Heart size={16} />}
+                                        <span>{saved ? (isVi ? 'Đã lưu' : 'Saved') : (isVi ? 'Yêu thích' : 'My List')}</span>
                                     </button>
 
                                     <button
-                                        onClick={handleToggleSave}
-                                        className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-white"
-                                        title="Thêm vào danh sách"
-                                    >
-                                        {saved ? <Check size={18} className="text-[#ffd875]" /> : <Plus size={18} />}
-                                        <span className="text-[9px] mt-0.5">Thêm vào</span>
-                                    </button>
-
-                                    <button
+                                        type="button"
                                         onClick={handleShare}
-                                        className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-white"
-                                        title="Chia sẻ"
+                                        className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                                     >
-                                        <Share2 size={18} />
-                                        <span className="text-[9px] mt-0.5">{copied ? 'Đã copy' : 'Chia sẻ'}</span>
+                                        <Share2 size={15} />
+                                        <span>{copied ? (isVi ? 'Đã chép' : 'Copied') : (isVi ? 'Chia sẻ' : 'Share')}</span>
                                     </button>
 
                                     <a
                                         href="#comments"
-                                        className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-white"
-                                        title="Bình luận"
+                                        className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                                     >
-                                        <MessageSquare size={18} />
-                                        <span className="text-[9px] mt-0.5">Bình luận</span>
+                                        <MessageSquare size={15} />
+                                        <span>{isVi ? 'Bình luận' : 'Comments'}</span>
                                     </a>
                                 </div>
 
-                                {/* Rating Pill */}
-                                <div className="bg-[#2563eb] text-white px-4 py-2 rounded-full font-bold text-sm flex items-center gap-1.5 shadow-lg">
-                                    <Star size={16} className="fill-white" />
-                                    <span>{movie.rating ? Math.round(Number(movie.rating) || 10) : 10}</span>
-                                    <span className="text-xs font-normal opacity-90">Đánh giá</span>
+                                <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                                    <Star size={14} className="fill-[var(--accent)] text-[var(--accent)]" />
+                                    <span>{movie.rating || '9.0'}</span>
+                                    <span className="text-[var(--text-muted)] font-normal">/ 10</span>
                                 </div>
                             </div>
 
-                            {/* Secondary Tabs (Tập phim, Gallery, Diễn viên, Đề xuất) */}
+                            {/* Segmented Tab Control */}
                             <div className="space-y-6">
-                                <div className="flex items-center gap-8 border-b border-white/10 pb-3 text-sm font-semibold">
-                                    <button
-                                        onClick={() => setActiveTab('episodes')}
-                                        className={`relative pb-3 transition-colors ${activeTab === 'episodes' ? 'text-[#ffd875]' : 'text-white/70 hover:text-white'}`}
-                                    >
-                                        Tập phim
-                                        {activeTab === 'episodes' && (
-                                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#ffd875] rounded-full" />
-                                        )}
-                                    </button>
-                                    <button
-                                        onClick={() => setActiveTab('gallery')}
-                                        className={`relative pb-3 transition-colors ${activeTab === 'gallery' ? 'text-[#ffd875]' : 'text-white/70 hover:text-white'}`}
-                                    >
-                                        Gallery
-                                        {activeTab === 'gallery' && (
-                                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#ffd875] rounded-full" />
-                                        )}
-                                    </button>
-                                    <button
-                                        onClick={() => setActiveTab('cast')}
-                                        className={`relative pb-3 transition-colors ${activeTab === 'cast' ? 'text-[#ffd875]' : 'text-white/70 hover:text-white'}`}
-                                    >
-                                        Diễn viên
-                                        {activeTab === 'cast' && (
-                                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#ffd875] rounded-full" />
-                                        )}
-                                    </button>
-                                    <button
-                                        onClick={() => setActiveTab('recommended')}
-                                        className={`relative pb-3 transition-colors ${activeTab === 'recommended' ? 'text-[#ffd875]' : 'text-white/70 hover:text-white'}`}
-                                    >
-                                        Đề xuất
-                                        {activeTab === 'recommended' && (
-                                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#ffd875] rounded-full" />
-                                        )}
-                                    </button>
+                                <div className="overflow-x-auto scrollbar-hide">
+                                    <div className="inline-flex items-center p-1 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] gap-1 min-w-max">
+                                        {([
+                                            { id: 'episodes', label: isVi ? 'Tập phim' : 'Episodes' },
+                                            { id: 'gallery', label: 'Gallery' },
+                                            { id: 'cast', label: isVi ? 'Diễn viên' : 'Cast' },
+                                            { id: 'recommended', label: isVi ? 'Đề xuất' : 'Related' },
+                                        ] as const).map((tabItem) => {
+                                            const active = activeTab === tabItem.id;
+                                            return (
+                                                <button
+                                                    key={tabItem.id}
+                                                    type="button"
+                                                    onClick={() => setActiveTab(tabItem.id)}
+                                                    className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                                                        active
+                                                            ? 'bg-[var(--bg-secondary)] text-[var(--text-primary)] shadow-sm'
+                                                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                                    }`}
+                                                >
+                                                    {tabItem.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
 
-                                {/* Tab 1: Episodes Section */}
+                                {/* Tab 1: Episodes */}
                                 {activeTab === 'episodes' && (
-                                    <div className="space-y-6">
-                                        {/* Season / Translation selectors & compact toggle */}
-                                        <div className="flex flex-wrap items-center justify-between gap-4">
-                                            <div className="flex flex-wrap items-center gap-3">
-                                                {/* Season Dropdown */}
-                                                <div className="relative">
-                                                    <select
-                                                        value={selectedSeason}
-                                                        onChange={(e) => setSelectedSeason(e.target.value)}
-                                                        className="bg-[#282b3a] text-white text-xs sm:text-sm font-semibold py-2 pl-3 pr-8 rounded-lg border border-white/10 appearance-none cursor-pointer focus:outline-none focus:border-[#ffd875]"
-                                                    >
-                                                        <option value="Phần 1">Phần 1</option>
-                                                    </select>
-                                                </div>
+                                    <div className="space-y-5">
+                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                <select
+                                                    value={selectedSeason}
+                                                    onChange={(e) => setSelectedSeason(e.target.value)}
+                                                    aria-label="Season"
+                                                    className="min-h-[40px] bg-[var(--bg-tertiary)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold py-2 px-3.5 rounded-xl border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent)]"
+                                                >
+                                                    <option value="Phần 1">Phần 1</option>
+                                                </select>
 
-                                                {/* Audio mode pills */}
-                                                <div className="flex items-center bg-[#202331] rounded-lg p-1 border border-white/5 text-xs font-medium">
+                                                <div className="inline-flex items-center bg-[var(--bg-tertiary)] rounded-xl p-1 border border-[var(--border-subtle)] text-xs font-medium">
                                                     <button
+                                                        type="button"
                                                         onClick={() => setAudioMode('vietsub')}
                                                         disabled={!hasVietsub}
-                                                        className={`px-3 py-1.5 rounded-md transition-colors ${
+                                                        className={`min-h-[34px] px-3 py-1 rounded-lg transition-colors ${
                                                             !hasVietsub
-                                                                ? 'opacity-40 cursor-not-allowed text-[#666]'
+                                                                ? 'opacity-40 cursor-not-allowed text-[var(--text-dim)]'
                                                                 : audioMode === 'vietsub'
-                                                                    ? 'bg-[#2f3346] text-[#ffd875] font-semibold'
-                                                                    : 'text-[#888] hover:text-white'
+                                                                    ? 'bg-[var(--bg-secondary)] text-[var(--accent)] font-semibold shadow-sm'
+                                                                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                                         }`}
-                                                        title={!hasVietsub ? 'Không có bản Vietsub' : 'Vietsub'}
                                                     >
                                                         Vietsub
                                                     </button>
                                                     <button
+                                                        type="button"
                                                         onClick={() => hasDubbed && setAudioMode('longtieng')}
                                                         disabled={!hasDubbed}
-                                                        className={`px-3 py-1.5 rounded-md transition-colors ${
+                                                        className={`min-h-[34px] px-3 py-1 rounded-lg transition-colors ${
                                                             !hasDubbed
-                                                                ? 'opacity-40 cursor-not-allowed text-[#666]'
+                                                                ? 'opacity-40 cursor-not-allowed text-[var(--text-dim)]'
                                                                 : audioMode === 'longtieng'
-                                                                    ? 'bg-[#2f3346] text-[#ffd875] font-semibold'
-                                                                    : 'text-[#888] hover:text-white'
+                                                                    ? 'bg-[var(--bg-secondary)] text-[var(--accent)] font-semibold shadow-sm'
+                                                                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                                         }`}
-                                                        title={!hasDubbed ? 'Chưa có bản Lồng Tiếng / Thuyết Minh' : 'Lồng Tiếng'}
                                                     >
                                                         Lồng Tiếng
                                                     </button>
                                                 </div>
                                             </div>
 
-                                            {/* Rút gọn switch */}
-                                            <div className="flex items-center gap-2 text-xs text-[#aaa]">
-                                                <span>Rút gọn</span>
+                                            <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer min-h-[44px]">
+                                                <span>{isVi ? 'Rút gọn' : 'Compact'}</span>
                                                 <button
+                                                    type="button"
+                                                    role="switch"
+                                                    aria-checked={isCompact}
                                                     onClick={() => setIsCompact(!isCompact)}
-                                                    className={`w-10 h-5 rounded-full p-0.5 transition-colors ${isCompact ? 'bg-[#ffd875]' : 'bg-[#2f3346]'}`}
+                                                    className={`w-11 h-6 rounded-full p-0.5 transition-colors ${isCompact ? 'bg-[var(--accent)]' : 'bg-[var(--bg-elevated)]'}`}
                                                     aria-label="Toggle compact episode list"
                                                 >
-                                                    <div className={`w-4 h-4 rounded-full bg-white transition-transform ${isCompact ? 'translate-x-5' : 'translate-x-0'}`} />
+                                                    <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${isCompact ? 'translate-x-5' : 'translate-x-0'}`} />
                                                 </button>
-                                            </div>
+                                            </label>
                                         </div>
 
-                                        {/* Episode Buttons Grid */}
-                                        <div className={`grid ${isCompact ? 'grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2' : 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3'}`}>
+                                        <div className={`grid ${isCompact ? 'grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2' : 'grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5'}`}>
                                             {displayedEpisodes.map((ep) => (
                                                 <button
                                                     key={ep.number}
+                                                    type="button"
                                                     onClick={() => navigate(`/watch/${movie.slug}/${ep.number}`)}
-                                                    className="bg-[#202331] hover:bg-[#ffd875] hover:text-[#191b24] text-white font-medium py-2.5 px-3 rounded-xl border border-white/5 flex items-center justify-center gap-2 text-xs sm:text-sm transition-all group active:scale-95 shadow-sm"
+                                                    className="min-h-[44px] bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] text-[var(--text-primary)] font-semibold py-2 px-3 rounded-xl border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors tabular-nums"
                                                 >
-                                                    <Play className="w-3.5 h-3.5 fill-current opacity-60 group-hover:opacity-100" />
-                                                    <span>Tập {ep.number}</span>
+                                                    <Play className="w-3.5 h-3.5 fill-current opacity-70" />
+                                                    <span>{isVi ? 'Tập' : 'Ep'} {ep.number}</span>
                                                 </button>
                                             ))}
                                             {displayedEpisodes.length === 0 && rawEpisodes.length > 0 && (
-                                                <div className="col-span-full text-center py-6 text-sm text-[#888]">
-                                                    Chưa có tập phim cho tùy chọn này.
+                                                <div className="col-span-full text-center py-6 text-sm text-[var(--text-muted)]">
+                                                    {isVi ? 'Chưa có tập phim cho tùy chọn này.' : 'No episodes available for this audio option.'}
                                                 </div>
                                             )}
                                             {displayedEpisodes.length === 0 && rawEpisodes.length === 0 && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => navigate(`/watch/${movie.slug}/1`)}
-                                                    className="bg-[#202331] hover:bg-[#ffd875] hover:text-[#191b24] text-white font-medium py-3 px-4 rounded-xl border border-white/5 flex items-center justify-center gap-2 text-sm transition-all col-span-2"
+                                                    className="min-h-[44px] bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] text-[var(--text-primary)] font-semibold py-3 px-4 rounded-xl border border-[var(--border-subtle)] flex items-center justify-center gap-2 text-sm transition-colors col-span-2"
                                                 >
                                                     <Play className="w-4 h-4 fill-current" />
-                                                    <span>Xem Full Phim</span>
+                                                    <span>{isVi ? 'Xem Full Phim' : 'Watch Full Movie'}</span>
                                                 </button>
                                             )}
                                         </div>
@@ -500,10 +461,10 @@ export const MovieDetailPage: React.FC = () => {
 
                                 {/* Tab 2: Gallery */}
                                 {activeTab === 'gallery' && (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                        {[backdropUrl, posterUrl].map((img, idx) => (
-                                            <div key={idx} className="aspect-video rounded-xl overflow-hidden border border-white/10 shadow-lg">
-                                                <img src={img} alt="" className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        {[backdropUrl, posterUrl].filter(Boolean).map((img, idx) => (
+                                            <div key={idx} className="aspect-video rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-tertiary)]">
+                                                <img src={img} alt="" className="w-full h-full object-cover" />
                                             </div>
                                         ))}
                                     </div>
@@ -511,34 +472,32 @@ export const MovieDetailPage: React.FC = () => {
 
                                 {/* Tab 3: Cast */}
                                 {activeTab === 'cast' && (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                                         {(movie.castDetails && movie.castDetails.length > 0) ? (
                                             movie.castDetails.map((actor, idx) => {
-                                                const slug = actor.slug || actor.name.toLowerCase().replace(/\s+/g, '-');
+                                                const actorSlug = actor.slug || actor.name.toLowerCase().replace(/\s+/g, '-');
                                                 return (
                                                     <Link
                                                         key={idx}
-                                                        to={`/dien-vien/${encodeURIComponent(slug)}`}
-                                                        className="p-3 rounded-xl bg-[#202331] hover:bg-[#282b3a] border border-white/5 flex items-center gap-3 transition-colors group"
+                                                        to={`/dien-vien/${encodeURIComponent(actorSlug)}`}
+                                                        className="min-h-[60px] p-3 rounded-2xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center gap-3 transition-colors group"
                                                     >
-                                                        <div className="w-12 h-12 rounded-full bg-[#2f3346] flex items-center justify-center font-bold text-white/70 overflow-hidden border border-white/10 relative shrink-0">
+                                                        <div className="w-11 h-11 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center font-bold text-[var(--text-secondary)] overflow-hidden border border-[var(--border-subtle)] relative shrink-0">
                                                             {actor.avatar ? (
                                                                 <img
                                                                     src={`/api/images/proxy?url=${encodeURIComponent(actor.avatar)}&width=120`}
                                                                     alt={actor.name}
-                                                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                                                                    onError={(e) => {
-                                                                        e.currentTarget.style.display = 'none';
-                                                                    }}
+                                                                    className="w-full h-full object-cover"
+                                                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                                                 />
                                                             ) : null}
-                                                            <span className="text-xs font-bold text-white/70 absolute -z-0">
+                                                            <span className="text-xs font-bold absolute -z-0">
                                                                 {actor.name.slice(0, 2).toUpperCase()}
                                                             </span>
                                                         </div>
-                                                        <div className="truncate">
-                                                            <div className="text-xs font-semibold text-white group-hover:text-[#ffd875] truncate">{actor.name}</div>
-                                                            <div className="text-[10px] text-[#888] truncate">{actor.character || 'Diễn viên'}</div>
+                                                        <div className="min-w-0">
+                                                            <div className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">{actor.name}</div>
+                                                            <div className="text-xs text-[var(--text-muted)] truncate">{actor.character || (isVi ? 'Diễn viên' : 'Actor')}</div>
                                                         </div>
                                                     </Link>
                                                 );
@@ -548,26 +507,28 @@ export const MovieDetailPage: React.FC = () => {
                                                 <Link
                                                     key={idx}
                                                     to={`/dien-vien/${encodeURIComponent(actor.toLowerCase().replace(/\s+/g, '-'))}`}
-                                                    className="p-3 rounded-xl bg-[#202331] hover:bg-[#282b3a] border border-white/5 flex items-center gap-3 transition-colors group"
+                                                    className="min-h-[60px] p-3 rounded-2xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center gap-3 transition-colors group"
                                                 >
-                                                    <div className="w-12 h-12 rounded-full bg-[#2f3346] flex items-center justify-center font-bold text-white/70 overflow-hidden border border-white/10">
+                                                    <div className="w-11 h-11 rounded-full bg-[var(--bg-secondary)] flex items-center justify-center font-bold text-xs text-[var(--text-secondary)] shrink-0">
                                                         {actor.slice(0, 2).toUpperCase()}
                                                     </div>
-                                                    <div className="truncate">
-                                                        <div className="text-xs font-semibold text-white group-hover:text-[#ffd875] truncate">{actor}</div>
-                                                        <div className="text-[10px] text-[#888]">Diễn viên</div>
+                                                    <div className="min-w-0">
+                                                        <div className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">{actor}</div>
+                                                        <div className="text-xs text-[var(--text-muted)]">{isVi ? 'Diễn viên' : 'Actor'}</div>
                                                     </div>
                                                 </Link>
                                             ))
                                         ) : (
-                                            <p className="text-sm text-[#888]">Thông tin diễn viên đang được cập nhật.</p>
+                                            <p className="text-sm text-[var(--text-muted)] col-span-full">
+                                                {isVi ? 'Thông tin diễn viên đang được cập nhật.' : 'Cast information is being updated.'}
+                                            </p>
                                         )}
                                     </div>
                                 )}
 
                                 {/* Tab 4: Recommended */}
                                 {activeTab === 'recommended' && (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                                         {recommended.map(rec => (
                                             <MovieCard key={rec.id} movie={rec} linkTo="detail" />
                                         ))}
@@ -575,53 +536,68 @@ export const MovieDetailPage: React.FC = () => {
                                 )}
                             </div>
 
-                            {/* 3. Comments Section (RoPhim Bình luận) */}
-                            <div id="comments" className="pt-8 border-t border-white/10 space-y-4">
+                            {/* Comments Section */}
+                            <div id="comments" className="pt-6 border-t border-[var(--separator)] space-y-4">
                                 <div className="flex items-center gap-2">
-                                    <MessageSquare className="w-5 h-5 text-[#ffd875]" />
-                                    <h3 className="text-lg font-bold text-white">Bình luận (27)</h3>
+                                    <MessageSquare className="w-5 h-5 text-[var(--accent)]" />
+                                    <h3 className="text-base font-bold text-[var(--text-primary)]">
+                                        {isVi ? 'Bình luận' : 'Comments'} ({comments.length})
+                                    </h3>
                                 </div>
 
-                                <p className="text-xs text-[#aaa]">
-                                    Vui lòng <button onClick={() => navigate('/my-list')} className="text-[#ffd875] font-semibold hover:underline">đăng nhập</button> để tham gia bình luận.
-                                </p>
-
-                                {/* Comment Form */}
-                                <div className="bg-[#202331] rounded-2xl p-4 border border-white/5 space-y-3">
+                                <div className="bg-[var(--bg-tertiary)] rounded-2xl p-4 border border-[var(--border-subtle)] space-y-3">
                                     <textarea
                                         value={commentText}
                                         onChange={(e) => setCommentText(e.target.value.slice(0, 1000))}
-                                        placeholder="Viết bình luận..."
+                                        placeholder={isVi ? 'Viết cảm nhận của bạn...' : 'Write a comment...'}
                                         rows={3}
-                                        className="w-full bg-transparent text-sm text-white placeholder-[#777] focus:outline-none resize-none"
+                                        className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none"
                                     />
-                                    <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs">
+                                    <div className="flex items-center justify-between pt-2 border-t border-[var(--separator)] text-xs">
                                         <div className="flex items-center gap-3">
-                                            <label className="flex items-center gap-1.5 text-[#aaa] cursor-pointer">
+                                            <label className="flex items-center gap-1.5 text-[var(--text-secondary)] cursor-pointer">
                                                 <input
                                                     type="checkbox"
                                                     checked={isSpoiler}
                                                     onChange={(e) => setIsSpoiler(e.target.checked)}
-                                                    className="rounded border-white/20 bg-transparent text-[#ffd875] focus:ring-0"
+                                                    className="rounded border-[var(--border-primary)] bg-transparent text-[var(--accent)] focus:ring-0"
                                                 />
-                                                <span>Tiết lộ?</span>
+                                                <span>{isVi ? 'Tiết lộ nội dung?' : 'Spoiler?'}</span>
                                             </label>
-                                            <span className="text-[#666]">{commentText.length} / 1000</span>
+                                            <span className="text-[var(--text-dim)] tabular-nums">{commentText.length} / 1000</span>
                                         </div>
 
                                         <button
+                                            type="button"
                                             onClick={() => {
                                                 if (commentText.trim()) {
+                                                    setComments(prev => [{ id: String(Date.now()), text: commentText.trim(), spoiler: isSpoiler }, ...prev]);
                                                     setCommentText('');
+                                                    setIsSpoiler(false);
                                                 }
                                             }}
-                                            className="px-4 py-1.5 rounded-full bg-[#ffd875] hover:bg-[#ffde8a] text-[#191b24] font-bold text-xs flex items-center gap-1 shadow transition-all active:scale-95"
+                                            disabled={!commentText.trim()}
+                                            className="min-h-[38px] px-4 py-1.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-contrast)] font-semibold text-xs transition-colors"
                                         >
-                                            <span>Gửi</span>
-                                            <span>➔</span>
+                                            {isVi ? 'Gửi' : 'Post'}
                                         </button>
                                     </div>
                                 </div>
+
+                                {comments.length > 0 && (
+                                    <div className="space-y-2.5">
+                                        {comments.map((c) => (
+                                            <div key={c.id} className="p-3.5 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)]">
+                                                {c.spoiler && (
+                                                    <span className="inline-block mb-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[11px] font-semibold">
+                                                        Spoiler
+                                                    </span>
+                                                )}
+                                                <p>{c.text}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useParams, useNavigate } from 'react-router-dom';
-import { Filter, ChevronRight, ChevronLeft, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { useLocation, useParams } from 'react-router-dom';
+import { ChevronRight, ChevronLeft, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import { Layout } from '../components/Layout';
 import { MovieCard } from '../components/MovieCard';
+import { useLang } from '../context/LanguageContext';
 import type { Movie } from '../types';
 
 const SORT_OPTIONS = [
@@ -77,48 +78,42 @@ const YEAR_OPTIONS = [
 export const CatalogPage: React.FC = () => {
     const location = useLocation();
     const params = useParams<{ slug?: string }>();
-    const navigate = useNavigate();
+    const { lang } = useLang();
+    const isVi = lang === 'vi';
 
-    // Determine initial active filters based on URL route
     const isMoviesRoute = location.pathname.includes('/phim-le');
     const isSeriesRoute = location.pathname.includes('/phim-bo');
+    const isAnimeRoute = location.pathname.includes('/hoat-hinh');
+    const isTVRoute = location.pathname.includes('/tv-shows');
     const isGenreRoute = location.pathname.includes('/the-loai');
     const isCountryRoute = location.pathname.includes('/quoc-gia');
 
     const [selectedSort, setSelectedSort] = useState('update');
     const [selectedFormat, setSelectedFormat] = useState(
-        isMoviesRoute ? 'phim-le' : isSeriesRoute ? 'phim-bo' : 'all'
+        isMoviesRoute ? 'phim-le' : isSeriesRoute ? 'phim-bo' : isAnimeRoute ? 'hoat-hinh' : isTVRoute ? 'tv-shows' : 'all'
     );
-    const [selectedGenre, setSelectedGenre] = useState(
-        isGenreRoute && params.slug ? params.slug : 'all'
-    );
-    const [selectedCountry, setSelectedCountry] = useState(
-        isCountryRoute && params.slug ? params.slug : 'all'
-    );
+    const [selectedGenre, setSelectedGenre] = useState(isGenreRoute && params.slug ? params.slug : 'all');
+    const [selectedCountry, setSelectedCountry] = useState(isCountryRoute && params.slug ? params.slug : 'all');
     const [selectedYear, setSelectedYear] = useState('all');
 
     const [page, setPage] = useState(1);
     const [pageInput, setPageInput] = useState('1');
-    const [filterOpen, setFilterOpen] = useState(true);
+    const [filterOpen, setFilterOpen] = useState(false);
     const [movies, setMovies] = useState<Movie[]>([]);
     const [loading, setLoading] = useState(true);
 
-    // Sync route parameters if user navigates via navbar dropdown
     useEffect(() => {
         if (isMoviesRoute) setSelectedFormat('phim-le');
         else if (isSeriesRoute) setSelectedFormat('phim-bo');
+        else if (isAnimeRoute) setSelectedFormat('hoat-hinh');
+        else if (isTVRoute) setSelectedFormat('tv-shows');
 
-        if (isGenreRoute && params.slug) {
-            setSelectedGenre(params.slug);
-        }
-        if (isCountryRoute && params.slug) {
-            setSelectedCountry(params.slug);
-        }
+        if (isGenreRoute && params.slug) setSelectedGenre(params.slug);
+        if (isCountryRoute && params.slug) setSelectedCountry(params.slug);
         setPage(1);
         setPageInput('1');
-    }, [location.pathname, params.slug, isMoviesRoute, isSeriesRoute, isGenreRoute, isCountryRoute]);
+    }, [location.pathname, params.slug, isMoviesRoute, isSeriesRoute, isAnimeRoute, isTVRoute, isGenreRoute, isCountryRoute]);
 
-    // Fetch movies when any filter or page changes
     useEffect(() => {
         let isMounted = true;
         setLoading(true);
@@ -127,13 +122,9 @@ export const CatalogPage: React.FC = () => {
         const fetchCatalog = async () => {
             try {
                 let categoryParam = '';
-                if (selectedGenre !== 'all') {
-                    categoryParam = selectedGenre;
-                } else if (selectedFormat !== 'all') {
-                    categoryParam = selectedFormat;
-                } else if (selectedCountry !== 'all') {
-                    categoryParam = selectedCountry;
-                }
+                if (selectedGenre !== 'all') categoryParam = selectedGenre;
+                else if (selectedFormat !== 'all') categoryParam = selectedFormat;
+                else if (selectedCountry !== 'all') categoryParam = selectedCountry;
 
                 const endpoint = categoryParam
                     ? `/api/videos/home?category=${categoryParam}&page=${page}`
@@ -147,8 +138,6 @@ export const CatalogPage: React.FC = () => {
 
                 if (Array.isArray(data)) {
                     let result = [...data];
-
-                    // Client-side year filter if specified
                     if (selectedYear !== 'all') {
                         if (selectedYear === 'truoc-2015') {
                             result = result.filter(m => (m.year || 0) < 2015);
@@ -157,14 +146,11 @@ export const CatalogPage: React.FC = () => {
                             result = result.filter(m => m.year === y);
                         }
                     }
-
-                    // Client-side sorting
                     if (selectedSort === 'year') {
                         result.sort((a, b) => (b.year || 0) - (a.year || 0));
                     } else if (selectedSort === 'rating') {
                         result.sort((a, b) => parseFloat(b.rating || '0') - parseFloat(a.rating || '0'));
                     }
-
                     setMovies(result);
                 } else {
                     setMovies([]);
@@ -181,230 +167,203 @@ export const CatalogPage: React.FC = () => {
         return () => { isMounted = false; };
     }, [selectedFormat, selectedGenre, selectedCountry, selectedYear, selectedSort, page]);
 
-    // Compute dynamic title
     const getPageTitle = () => {
         if (selectedGenre !== 'all') {
             const found = GENRE_OPTIONS.find(g => g.id === selectedGenre);
-            return found ? `Phim ${found.label}` : 'Danh sách phim';
+            return found ? `Phim ${found.label}` : (isVi ? 'Danh sách phim' : 'Catalog');
         }
         if (selectedCountry !== 'all') {
             const found = COUNTRY_OPTIONS.find(c => c.id === selectedCountry);
-            return found ? `Phim ${found.label}` : 'Danh sách phim';
+            return found ? `Phim ${found.label}` : (isVi ? 'Danh sách phim' : 'Catalog');
         }
-        if (selectedFormat === 'phim-le') return 'Phim Lẻ Mới Cập Nhật';
-        if (selectedFormat === 'phim-bo') return 'Phim Bộ Mới Cập Nhật';
-        if (selectedFormat === 'hoat-hinh') return 'Phim Hoạt Hình';
-        if (selectedFormat === 'tv-shows') return 'Chương Trình TV';
-        return 'Tất Cả Phim';
+        if (selectedFormat === 'phim-le') return isVi ? 'Phim Lẻ Mới Cập Nhật' : 'Feature Movies';
+        if (selectedFormat === 'phim-bo') return isVi ? 'Phim Bộ Mới Cập Nhật' : 'TV Series';
+        if (selectedFormat === 'hoat-hinh') return isVi ? 'Phim Hoạt Hình' : 'Animation';
+        if (selectedFormat === 'tv-shows') return 'TV Shows';
+        return isVi ? 'Khám Phá Thư Viện' : 'Browse Catalog';
+    };
+
+    const activeFilterCount =
+        (selectedFormat !== 'all' ? 1 : 0) +
+        (selectedGenre !== 'all' ? 1 : 0) +
+        (selectedCountry !== 'all' ? 1 : 0) +
+        (selectedYear !== 'all' ? 1 : 0) +
+        (selectedSort !== 'update' ? 1 : 0);
+
+    const resetFilters = () => {
+        setSelectedGenre('all');
+        setSelectedCountry('all');
+        setSelectedYear('all');
+        setSelectedFormat('all');
+        setSelectedSort('update');
+        setPage(1);
+        setPageInput('1');
     };
 
     const handlePageJump = (e: React.FormEvent) => {
         e.preventDefault();
         const p = parseInt(pageInput);
-        if (!isNaN(p) && p > 0) {
-            setPage(p);
-        }
+        if (!isNaN(p) && p > 0) setPage(p);
     };
 
     return (
         <Layout>
-            <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 space-y-6">
-                {/* Header Title & Subtitle */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
-                    <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-white flex items-center gap-3">
-                            <span className="w-2 h-6 bg-[#ffd875] rounded-full inline-block"></span>
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--separator)] pb-5">
+                    <div className="space-y-1">
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
                             {getPageTitle()}
                         </h1>
-                        <p className="text-xs md:text-sm text-gray-400 mt-1 font-light">
-                            Kho phim tuyển chọn phong phú, cập nhật liên tục các tập mới nhất với chất lượng cao Full HD.
+                        <p className="text-sm text-[var(--text-muted)]">
+                            {isVi
+                                ? 'Kho phim tuyển chọn chất lượng cao, lọc nhanh theo thể loại, quốc gia và năm.'
+                                : 'Curated high-definition cinema & series catalog across connected sources.'}
                         </p>
                     </div>
 
-                    <button
-                        onClick={() => setFilterOpen(v => !v)}
-                        className="flex items-center gap-2 px-4 py-2 bg-[#202331] hover:bg-[#282b3a] text-sm font-semibold text-gray-200 rounded-xl border border-white/10 transition-all self-start md:self-auto"
-                    >
-                        <SlidersHorizontal className="w-4 h-4 text-[#ffd875]" />
-                        <span>{filterOpen ? 'Ẩn bộ lọc' : 'Hiện bộ lọc'}</span>
-                    </button>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                        {activeFilterCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={resetFilters}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-secondary)] transition-colors"
+                            >
+                                <RotateCcw size={14} />
+                                <span>{isVi ? 'Đặt lại' : 'Reset'}</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setFilterOpen(v => !v)}
+                            aria-expanded={filterOpen}
+                            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-[var(--bg-secondary)] hover:bg-[var(--bg-tertiary)] text-xs sm:text-sm font-semibold text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] transition-colors"
+                        >
+                            <SlidersHorizontal className="w-4 h-4 text-[var(--accent)]" />
+                            <span>{filterOpen ? (isVi ? 'Ẩn bộ lọc' : 'Hide Filters') : (isVi ? 'Bộ lọc' : 'Filters')}</span>
+                            {activeFilterCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] text-[11px] font-bold tabular-nums">
+                                    {activeFilterCount}
+                                </span>
+                            )}
+                        </button>
+                    </div>
                 </div>
 
-                {/* Collapsible Filter Matrix */}
+                {/* Format Segmented Quick Bar */}
+                <div className="overflow-x-auto scrollbar-hide">
+                    <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] min-w-max">
+                        {FORMAT_OPTIONS.map((opt) => {
+                            const active = selectedFormat === opt.id;
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => { setSelectedFormat(opt.id); setPage(1); }}
+                                    className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                        active
+                                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* Collapsible Apple Grouped Filter Matrix */}
                 {filterOpen && (
-                    <div className="bg-[#202331] rounded-2xl p-4 sm:p-6 border border-white/5 space-y-4 shadow-xl animate-fade-in text-xs">
-                        {/* 1. Sắp xếp */}
-                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap">
-                            <span className="text-gray-400 font-bold uppercase tracking-wider w-20 flex-shrink-0 pt-1.5">
-                                Sắp xếp:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap flex-1">
-                                {SORT_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        onClick={() => { setSelectedSort(opt.id); setPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                                            selectedSort === opt.id
-                                                ? 'bg-[#ffd875] text-[#191b24] font-bold shadow-md shadow-[#ffd875]/20'
-                                                : 'text-gray-300 hover:text-white hover:bg-white/5'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
+                    <div className="bg-[var(--bg-secondary)] rounded-2xl p-4 sm:p-6 border border-[var(--border-subtle)] divide-y divide-[var(--separator)] animate-fade-in text-xs">
+                        {[
+                            { label: isVi ? 'Sắp xếp' : 'Sort', options: SORT_OPTIONS, value: selectedSort, onChange: setSelectedSort },
+                            { label: isVi ? 'Thể loại' : 'Genre', options: GENRE_OPTIONS, value: selectedGenre, onChange: setSelectedGenre },
+                            { label: isVi ? 'Quốc gia' : 'Country', options: COUNTRY_OPTIONS, value: selectedCountry, onChange: setSelectedCountry },
+                            { label: isVi ? 'Năm' : 'Year', options: YEAR_OPTIONS, value: selectedYear, onChange: setSelectedYear },
+                        ].map((row, idx) => (
+                            <div key={row.label} className={`flex flex-col sm:flex-row sm:items-start gap-2.5 ${idx === 0 ? 'pb-4' : 'py-4 last:pb-0'}`}>
+                                <span className="text-[var(--text-muted)] font-semibold uppercase tracking-wider sm:w-24 shrink-0 sm:pt-2">
+                                    {row.label}
+                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap flex-1">
+                                    {row.options.map(opt => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => { row.onChange(opt.id); setPage(1); }}
+                                            className={`min-h-[36px] px-3 py-1.5 rounded-full font-medium transition-colors ${
+                                                row.value === opt.id
+                                                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold'
+                                                    : 'bg-[var(--bg-tertiary)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
-                        </div>
-
-                        {/* 2. Định dạng */}
-                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap pt-2 border-t border-white/5">
-                            <span className="text-gray-400 font-bold uppercase tracking-wider w-20 flex-shrink-0 pt-1.5">
-                                Định dạng:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap flex-1">
-                                {FORMAT_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        onClick={() => { setSelectedFormat(opt.id); setPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                                            selectedFormat === opt.id
-                                                ? 'bg-[#ffd875] text-[#191b24] font-bold shadow-md shadow-[#ffd875]/20'
-                                                : 'text-gray-300 hover:text-white hover:bg-white/5'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 3. Thể loại */}
-                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap pt-2 border-t border-white/5">
-                            <span className="text-gray-400 font-bold uppercase tracking-wider w-20 flex-shrink-0 pt-1.5">
-                                Thể loại:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap flex-1">
-                                {GENRE_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        onClick={() => { setSelectedGenre(opt.id); setPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                                            selectedGenre === opt.id
-                                                ? 'bg-[#ffd875] text-[#191b24] font-bold shadow-md shadow-[#ffd875]/20'
-                                                : 'text-gray-300 hover:text-white hover:bg-white/5'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 4. Quốc gia */}
-                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap pt-2 border-t border-white/5">
-                            <span className="text-gray-400 font-bold uppercase tracking-wider w-20 flex-shrink-0 pt-1.5">
-                                Quốc gia:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap flex-1">
-                                {COUNTRY_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        onClick={() => { setSelectedCountry(opt.id); setPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                                            selectedCountry === opt.id
-                                                ? 'bg-[#ffd875] text-[#191b24] font-bold shadow-md shadow-[#ffd875]/20'
-                                                : 'text-gray-300 hover:text-white hover:bg-white/5'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* 5. Năm */}
-                        <div className="flex items-start gap-2 flex-wrap sm:flex-nowrap pt-2 border-t border-white/5">
-                            <span className="text-gray-400 font-bold uppercase tracking-wider w-20 flex-shrink-0 pt-1.5">
-                                Năm:
-                            </span>
-                            <div className="flex items-center gap-1.5 flex-wrap flex-1">
-                                {YEAR_OPTIONS.map(opt => (
-                                    <button
-                                        key={opt.id}
-                                        onClick={() => { setSelectedYear(opt.id); setPage(1); }}
-                                        className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                                            selectedYear === opt.id
-                                                ? 'bg-[#ffd875] text-[#191b24] font-bold shadow-md shadow-[#ffd875]/20'
-                                                : 'text-gray-300 hover:text-white hover:bg-white/5'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+                        ))}
                     </div>
                 )}
 
-                {/* Movies Grid */}
+                {/* Movies Grid — Even columns for foldable hinge symmetry */}
                 {loading ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-3 sm:gap-4">
-                        {Array.from({ length: 16 }).map((_, i) => (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
+                        {Array.from({ length: 12 }).map((_, i) => (
                             <div key={i} className="animate-pulse space-y-2">
-                                <div className="aspect-[2/3] bg-[#202331] rounded-xl"></div>
-                                <div className="h-3 bg-[#202331] rounded w-3/4"></div>
-                                <div className="h-2 bg-[#202331] rounded w-1/2"></div>
+                                <div className="aspect-[2/3] bg-[var(--bg-tertiary)] rounded-2xl" />
+                                <div className="h-3.5 bg-[var(--bg-tertiary)] rounded w-3/4" />
+                                <div className="h-3 bg-[var(--bg-tertiary)] rounded w-1/2" />
                             </div>
                         ))}
                     </div>
                 ) : movies.length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                         {movies.map(movie => (
                             <MovieCard key={movie.id || movie.slug} movie={movie} linkTo="detail" />
                         ))}
                     </div>
                 ) : (
-                    <div className="bg-[#202331] rounded-2xl p-12 text-center border border-white/5 my-8">
-                        <p className="text-gray-400 text-base">Không tìm thấy phim phù hợp với bộ lọc hiện tại.</p>
+                    <div className="bg-[var(--bg-secondary)] rounded-2xl p-12 text-center border border-[var(--border-subtle)] my-8">
+                        <p className="text-[var(--text-muted)] text-sm">
+                            {isVi ? 'Không tìm thấy phim phù hợp với bộ lọc hiện tại.' : 'No titles match the current filters.'}
+                        </p>
                         <button
-                            onClick={() => {
-                                setSelectedGenre('all');
-                                setSelectedCountry('all');
-                                setSelectedYear('all');
-                                setSelectedFormat('all');
-                                setSelectedSort('update');
-                                setPage(1);
-                            }}
-                            className="mt-4 px-5 py-2 bg-[#ffd875] text-[#191b24] font-bold text-xs rounded-xl shadow-md"
+                            type="button"
+                            onClick={resetFilters}
+                            className="mt-4 min-h-[44px] px-5 py-2 bg-[var(--accent)] text-[var(--accent-contrast)] font-semibold text-xs rounded-full"
                         >
-                            Đặt lại bộ lọc
+                            {isVi ? 'Đặt lại bộ lọc' : 'Reset Filters'}
                         </button>
                     </div>
                 )}
 
                 {/* Pagination */}
                 {!loading && movies.length > 0 && (
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-8 border-t border-white/5 text-xs">
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-6 border-t border-[var(--separator)] text-xs tabular-nums">
                         <div className="flex items-center gap-1.5">
                             <button
+                                type="button"
                                 onClick={() => setPage(p => Math.max(1, p - 1))}
                                 disabled={page === 1}
-                                className="p-2 rounded-lg bg-[#202331] text-gray-300 hover:text-white hover:bg-[#282b3a] border border-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                                aria-label="Trang trước"
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                aria-label="Previous page"
                             >
                                 <ChevronLeft className="w-4 h-4" />
                             </button>
 
-                            {/* Page numbers */}
                             {[Math.max(1, page - 2), Math.max(1, page - 1), page, page + 1, page + 2]
                                 .filter((p, idx, arr) => arr.indexOf(p) === idx && p > 0)
                                 .map(p => (
                                     <button
                                         key={p}
+                                        type="button"
                                         onClick={() => setPage(p)}
-                                        className={`w-8 h-8 rounded-lg font-bold transition-all ${
+                                        className={`min-w-[40px] min-h-[40px] rounded-full font-semibold transition-colors ${
                                             p === page
-                                                ? 'bg-[#ffd875] text-[#191b24] shadow-md shadow-[#ffd875]/20'
-                                                : 'bg-[#202331] text-gray-300 hover:text-white hover:bg-[#282b3a] border border-white/5'
+                                                ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                                                : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)]'
                                         }`}
                                     >
                                         {p}
@@ -412,29 +371,29 @@ export const CatalogPage: React.FC = () => {
                                 ))}
 
                             <button
+                                type="button"
                                 onClick={() => setPage(p => p + 1)}
-                                className="p-2 rounded-lg bg-[#202331] text-gray-300 hover:text-white hover:bg-[#282b3a] border border-white/5 transition-all"
-                                aria-label="Trang sau"
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-[var(--bg-secondary)] text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] transition-colors"
+                                aria-label="Next page"
                             >
                                 <ChevronRight className="w-4 h-4" />
                             </button>
                         </div>
 
-                        {/* Page input jump */}
                         <form onSubmit={handlePageJump} className="flex items-center gap-2">
-                            <span className="text-gray-400">Đến trang:</span>
+                            <span className="text-[var(--text-muted)]">{isVi ? 'Đến trang:' : 'Go to:'}</span>
                             <input
                                 type="number"
                                 min="1"
                                 value={pageInput}
                                 onChange={(e) => setPageInput(e.target.value)}
-                                className="w-14 bg-[#191b24] border border-white/10 rounded-lg px-2 py-1 text-center text-white focus:outline-none focus:border-[#ffd875]"
+                                className="w-16 min-h-[38px] bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-xl px-2 py-1 text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                             />
                             <button
                                 type="submit"
-                                className="px-3 py-1 bg-[#202331] hover:bg-[#ffd875] hover:text-[#191b24] text-gray-300 rounded-lg border border-white/10 font-bold transition-all"
+                                className="min-h-[38px] px-4 py-1 bg-[var(--bg-secondary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] text-[var(--text-primary)] rounded-full border border-[var(--border-subtle)] font-semibold transition-colors"
                             >
-                                Đi
+                                {isVi ? 'Đi' : 'Go'}
                             </button>
                         </form>
                     </div>

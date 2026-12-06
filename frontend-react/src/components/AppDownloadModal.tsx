@@ -1,6 +1,9 @@
 import React from 'react';
-import { X, Tv, Smartphone, Download, ExternalLink, Github } from 'lucide-react';
+import { Tv, Smartphone, Download, ExternalLink, Github, AppWindow, CheckCircle2, Share } from 'lucide-react';
 import { useLatestRelease } from '../hooks/useLatestRelease';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useLang } from '../context/LanguageContext';
+import { Modal } from './Modal';
 
 interface AppDownloadModalProps {
     isOpen: boolean;
@@ -9,154 +12,177 @@ interface AppDownloadModalProps {
 
 export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onClose }) => {
     const { downloads } = useLatestRelease();
+    const { canInstall, isInstalled, isIOS, promptInstall } = usePWAInstall();
+    const { lang } = useLang();
+    const isVi = lang === 'vi';
 
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
-            <div className="relative w-full max-w-2xl bg-[#12121A] border border-white/10 rounded-2xl p-6 shadow-2xl shadow-black/80 overflow-hidden text-white">
-                {/* Background Ambient Glow */}
-                <div className="absolute -top-24 -right-24 w-60 h-60 bg-[var(--accent)]/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="absolute -bottom-24 -left-24 w-60 h-60 bg-[var(--accent)]/10 rounded-full blur-3xl pointer-events-none" />
-
-                {/* Close Button */}
-                <button
-                    onClick={onClose}
-                    tabIndex={0}
-                    aria-label="Close"
-                    className="absolute top-5 right-5 p-2 text-gray-400 hover:text-white hover:bg-white/10 focus:bg-white/20 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] rounded-full transition-all"
-                >
-                    <X size={22} />
-                </button>
-
+        <Modal onClose={onClose} maxWidthClass="sm:max-w-2xl">
+            <div className="text-[var(--text-primary)]">
                 {/* Header */}
-                <div className="flex items-center gap-3.5 mb-6">
-                    <div className="p-3 bg-[var(--accent)]/15 text-[var(--accent)] rounded-xl border border-[var(--accent)]/30">
-                        <Download size={26} />
+                <div className="flex items-center gap-3.5 mb-6 pr-10">
+                    <div className="w-11 h-11 rounded-2xl bg-[var(--accent-bg)] text-[var(--accent)] border border-[var(--accent)]/25 flex items-center justify-center shrink-0">
+                        <Download size={22} />
                     </div>
                     <div>
-                        <h2 className="text-xl font-extrabold tracking-tight text-white">Tải ứng dụng kv-netflix</h2>
-                        <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs font-semibold px-2.5 py-0.5 bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 rounded-full">
+                        <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                            {isVi ? 'Cài đặt ứng dụng KV Netflix' : 'Install KV Netflix Apps'}
+                        </h2>
+                        <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--text-muted)]">
+                            <span className="font-semibold px-2 py-0.5 bg-[var(--accent-bg)] text-[var(--accent)] rounded-full tabular-nums">
                                 v{downloads.version}
                             </span>
-                            <span className="text-xs text-gray-400">• Dành cho Android TV & Điện Thoại</span>
+                            <span>{isVi ? 'PWA, Android TV & Điện thoại' : 'PWA, Android TV & Mobile'}</span>
                         </div>
                     </div>
                 </div>
 
-                {/* App Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                {/* PWA Install Banner Card */}
+                <div className="mb-4 p-4 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--bg-tertiary)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                            <AppWindow size={20} />
+                        </div>
+                        <div className="space-y-0.5">
+                            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                                {isVi ? 'Ứng dụng Web (PWA)' : 'Progressive Web App (PWA)'}
+                            </h3>
+                            <p className="text-xs text-[var(--text-muted)]">
+                                {isInstalled
+                                    ? (isVi ? 'Đang chạy ở chế độ ứng dụng độc lập.' : 'Running as an installed standalone app.')
+                                    : isIOS
+                                        ? (isVi ? 'Nhấn Chia sẻ trên Safari rồi chọn "Thêm vào MH chính".' : 'Tap Share in Safari, then choose "Add to Home Screen".')
+                                        : (isVi ? 'Cài đặt trực tiếp lên điện thoại, máy tính bảng hoặc máy tính.' : 'Install directly to Home Screen or Desktop with full-screen cinema UI.')}
+                            </p>
+                        </div>
+                    </div>
+
+                    {isInstalled ? (
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-500/15 text-emerald-400 text-xs font-semibold shrink-0">
+                            <CheckCircle2 size={14} />
+                            {isVi ? 'Đã cài đặt' : 'Installed'}
+                        </span>
+                    ) : canInstall ? (
+                        <button
+                            type="button"
+                            onClick={promptInstall}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] text-xs font-semibold shrink-0 transition-colors"
+                        >
+                            <Download size={14} />
+                            <span>{isVi ? 'Cài đặt PWA' : 'Install PWA'}</span>
+                        </button>
+                    ) : isIOS ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-secondary)] text-xs font-medium shrink-0">
+                            <Share size={13} className="text-[var(--accent)]" />
+                            <span>Share → Add</span>
+                        </span>
+                    ) : null}
+                </div>
+
+                {/* Native APK Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
                     {/* Android TV Card */}
-                    <div className="flex flex-col justify-between p-5 bg-[#1A1A26] border border-white/10 rounded-xl hover:border-[var(--accent)]/50 transition-all shadow-lg">
+                    <div className="flex flex-col justify-between p-4 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl">
                         <div className="flex items-center gap-3 mb-4">
-                            <div className="p-2.5 bg-[var(--accent)]/15 text-[var(--accent)] rounded-xl border border-[var(--accent)]/30">
-                                <Tv size={24} />
+                            <div className="w-10 h-10 rounded-xl bg-[var(--bg-tertiary)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                                <Tv size={20} />
                             </div>
                             <div>
-                                <h3 className="font-bold text-white text-base">Ứng dụng Android TV</h3>
-                                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 bg-[var(--accent)]/15 text-[var(--accent)] rounded-full mt-0.5">
-                                    Giao diện TV Remote (Leanback)
+                                <h3 className="font-semibold text-[var(--text-primary)] text-sm">Android TV</h3>
+                                <span className="text-xs text-[var(--text-muted)]">
+                                    {isVi ? 'Giao diện TV Remote (Leanback)' : 'Leanback TV Remote UI'}
                                 </span>
                             </div>
                         </div>
 
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                             <a
                                 href={downloads.tv.github}
                                 target="_blank"
                                 rel="noreferrer"
-                                tabIndex={0}
-                                className="flex items-center justify-between w-full px-4 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.03] text-[var(--accent-contrast)] rounded-xl font-semibold text-xs transition-all shadow-md active:scale-95"
+                                className="min-h-[44px] flex items-center justify-between w-full px-4 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] rounded-xl font-semibold text-xs transition-colors"
                             >
                                 <span className="flex items-center gap-2">
-                                    <Github size={16} /> Tải từ GitHub APK
+                                    <Github size={15} /> {isVi ? 'Tải từ GitHub APK' : 'GitHub APK'}
                                 </span>
-                                <Download size={15} />
+                                <Download size={14} />
                             </a>
                             <a
                                 href={downloads.tv.forgejo}
                                 target="_blank"
                                 rel="noreferrer"
-                                tabIndex={0}
-                                className="flex items-center justify-between w-full px-4 py-2.5 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.03] text-gray-200 hover:text-white rounded-xl font-semibold text-xs transition-all border border-white/10 active:scale-95"
+                                className="min-h-[44px] flex items-center justify-between w-full px-4 py-2.5 bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] rounded-xl font-semibold text-xs transition-colors border border-[var(--border-subtle)]"
                             >
-                                <span className="flex items-center gap-2">
-                                    🦊 Tải từ Forgejo APK
-                                </span>
-                                <Download size={15} />
+                                <span>{isVi ? 'Tải từ Forgejo APK' : 'Forgejo Mirror APK'}</span>
+                                <Download size={14} />
                             </a>
                         </div>
                     </div>
 
                     {/* Android Mobile Card */}
-                    <div className="flex flex-col justify-between p-5 bg-[#1A1A26] border border-white/10 rounded-xl hover:border-[var(--accent)]/50 transition-all shadow-lg">
+                    <div className="flex flex-col justify-between p-4 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl">
                         <div className="flex items-center gap-3 mb-4">
-                            <div className="p-2.5 bg-[var(--accent)]/15 text-[var(--accent)] rounded-xl border border-[var(--accent)]/30">
-                                <Smartphone size={24} />
+                            <div className="w-10 h-10 rounded-xl bg-[var(--bg-tertiary)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                                <Smartphone size={20} />
                             </div>
                             <div>
-                                <h3 className="font-bold text-white text-base">Ứng dụng Mobile</h3>
-                                <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 bg-[var(--accent)]/15 text-[var(--accent)] rounded-full mt-0.5">
-                                    Giao diện Cảm Ứng (Mobile UI)
+                                <h3 className="font-semibold text-[var(--text-primary)] text-sm">Android Mobile</h3>
+                                <span className="text-xs text-[var(--text-muted)]">
+                                    {isVi ? 'Điện thoại & Máy tính bảng' : 'Phone & Tablet UI'}
                                 </span>
                             </div>
                         </div>
 
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                             <a
                                 href={downloads.mobile.github}
                                 target="_blank"
                                 rel="noreferrer"
-                                tabIndex={0}
-                                className="flex items-center justify-between w-full px-4 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.03] text-[var(--accent-contrast)] rounded-xl font-semibold text-xs transition-all shadow-md active:scale-95"
+                                className="min-h-[44px] flex items-center justify-between w-full px-4 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-contrast)] rounded-xl font-semibold text-xs transition-colors"
                             >
                                 <span className="flex items-center gap-2">
-                                    <Github size={16} /> Tải từ GitHub APK
+                                    <Github size={15} /> {isVi ? 'Tải từ GitHub APK' : 'GitHub APK'}
                                 </span>
-                                <Download size={15} />
+                                <Download size={14} />
                             </a>
                             <a
                                 href={downloads.mobile.forgejo}
                                 target="_blank"
                                 rel="noreferrer"
-                                tabIndex={0}
-                                className="flex items-center justify-between w-full px-4 py-2.5 bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white focus:scale-[1.03] text-gray-200 hover:text-white rounded-xl font-semibold text-xs transition-all border border-white/10 active:scale-95"
+                                className="min-h-[44px] flex items-center justify-between w-full px-4 py-2.5 bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] rounded-xl font-semibold text-xs transition-colors border border-[var(--border-subtle)]"
                             >
-                                <span className="flex items-center gap-2">
-                                    🦊 Tải từ Forgejo APK
-                                </span>
-                                <Download size={15} />
+                                <span>{isVi ? 'Tải từ Forgejo APK' : 'Forgejo Mirror APK'}</span>
+                                <Download size={14} />
                             </a>
                         </div>
                     </div>
                 </div>
 
                 {/* Footer Repositories Links */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10 text-xs text-gray-400">
-                    <span className="font-medium text-gray-300">Xem tất cả các bản phát hành:</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--separator)] text-xs text-[var(--text-muted)]">
+                    <span>{isVi ? 'Tất cả bản phát hành:' : 'All releases:'}</span>
                     <div className="flex items-center gap-4">
                         <a
                             href={downloads.releases.github}
                             target="_blank"
                             rel="noreferrer"
-                            tabIndex={0}
-                            className="flex items-center gap-1.5 hover:text-white focus:text-white focus:outline-none focus:underline transition-colors"
+                            className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors"
                         >
-                            <Github size={14} /> GitHub Releases <ExternalLink size={12} />
+                            <Github size={14} /> GitHub <ExternalLink size={12} />
                         </a>
                         <a
                             href={downloads.releases.forgejo}
                             target="_blank"
                             rel="noreferrer"
-                            tabIndex={0}
-                            className="flex items-center gap-1.5 hover:text-white focus:text-white focus:outline-none focus:underline transition-colors"
+                            className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors"
                         >
-                            🦊 Forgejo Releases <ExternalLink size={12} />
+                            Forgejo <ExternalLink size={12} />
                         </a>
                     </div>
                 </div>
             </div>
-        </div>
+        </Modal>
     );
 };

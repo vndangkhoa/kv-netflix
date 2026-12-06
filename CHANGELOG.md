@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.0.0-41] - 2026-12-06
+### Added
+- **Apple HIG 2026 Liquid Glass Web & PWA Redesign (`frontend-react`)**:
+  - **Adaptive Navigation Architecture**: Collapsible frosted sidebar on desktop (`>=1200px`), centered Liquid Glass floating pill on tablets (`768px–1199px`), compact left-edge vertical rail on foldable/mobile landscape (`max-height: 540px`, hiding both bottom and tablet pills to maximize 16:9 canvas), and iOS floating capsule bottom tab bar on mobile and foldable cover screens (`<768px`) with 44pt+ touch targets and `safe-area-inset-*` spacing.
+  - **Foldable & Dual-Screen Support**: Added `@media (horizontal-viewport-segments: 2)` split-grid layout (`.fold-split-grid`) respecting CSS `env(viewport-segment-*)` hinge bounds and responsive multi-pose viewports (`360px` cover, `720px` unfolded inner, `844x390` landscape).
+  - **Liquid Glass Material & Color System**: Redesigned `index.css`, `tailwind.config.js`, and `ThemeContext.tsx` around Apple Dark `#0B0C10` & Light `#F5F5F7` canvas tokens, `#F5C451` warm gold accent with `12.6:1` dark-ink contrast (`--accent-contrast`), two-layer `.liquid-glass` / `.liquid-glass-clear` / `.liquid-glass-bar` surfaces, and automatic `@media (prefers-reduced-transparency: reduce)`, `(prefers-contrast: more)`, and `(prefers-reduced-motion: reduce)` fallbacks.
+  - **PWA & Command Search Experience**: Updated `vite.config.ts` (`VitePWA` manifest `#0B0C10`, 5 app shortcuts, Workbox caching with `/api/stream` `NetworkOnly`), `index.html` (`viewport-fit=cover`, Apple touch/PWA tags), layered obsidian/gold SVG + 6 PNG icons (`favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png`, `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`), `usePWAInstall` hook, and `SearchSheet` (`/` or `Cmd/Ctrl+K`) modal.
+  - **All Pages & Components**: Rebuilt `Layout`, `Navbar`, `Footer`, `Modal`, `AppDownloadModal`, `Hero` (with loading skeleton + light-mode scrim), `MovieCard`, `MovieRow`, `MobileGenreBar`, `ChartColumns`, `HomeContent`, `FAQSection`, `MovieDetailPage`, `WatchPage` (preserving Plyr/HLS/MP4/embed/WebOS logic), `CatalogPage`, `SchedulePage`, `ActorPage`, `MyList`, `ExtensionsPage`, auth/device pairing pages, and `ListHome`.
+
+### Changed
+- Bumped Docker container image tag and SPK package version to `1.0.0-41` (standalone SPK `1.0.0-0006`).
+
 ## [v9.3.7] - 2026-11-21
 ### Added
 - **Android Phone, Foldable & Tablet Adaptive UI (`v1.6.0`, `versionCode: 23`)**:

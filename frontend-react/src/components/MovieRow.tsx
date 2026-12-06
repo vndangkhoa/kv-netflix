@@ -138,33 +138,33 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
     };
 
     const cardWidthClass = cardAspect === 'landscape'
-        ? 'w-[200px] sm:w-[240px] md:w-[280px] lg:w-[320px] xl:w-[360px]'
-        : 'w-[115px] sm:w-[140px] md:w-[165px] lg:w-[190px] xl:w-[215px]';
+        ? 'w-[210px] sm:w-[250px] md:w-[280px] lg:w-[310px] xl:w-[340px]'
+        : 'w-[132px] sm:w-[154px] md:w-[172px] lg:w-[186px] xl:w-[200px]';
 
     const skeletonWidthClass = cardAspect === 'landscape'
-        ? 'min-w-[200px] sm:min-w-[240px] md:min-w-[280px] lg:min-w-[320px] xl:min-w-[360px] aspect-video'
-        : 'min-w-[115px] sm:min-w-[140px] md:min-w-[165px] lg:min-w-[190px] xl:min-w-[215px] aspect-[2/3]';
+        ? 'min-w-[210px] sm:min-w-[250px] md:min-w-[280px] lg:min-w-[310px] xl:min-w-[340px] aspect-video'
+        : 'min-w-[132px] sm:min-w-[154px] md:min-w-[172px] lg:min-w-[186px] xl:min-w-[200px] aspect-[2/3]';
 
     const gridColsClass = cardAspect === 'landscape'
-        ? 'grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-4'
-        : 'grid-cols-3 min-[480px]:grid-cols-4 lg:grid-cols-6';
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-2 sm:grid-cols-4 xl:grid-cols-6';
 
     if (loading) return (
-        <div className="mb-8 space-y-4">
-            <div className="h-6 w-48 bg-[var(--bg-elevated)] rounded-lg animate-pulse" />
+        <div className="mb-8 space-y-3.5">
+            <div className="h-6 w-44 bg-[var(--bg-tertiary)] rounded-lg animate-pulse" />
             {layout === 'row' ? (
-                <div className="flex gap-3 overflow-hidden">
+                <div className="flex gap-3 sm:gap-4 overflow-hidden">
                     {[...Array(6)].map((_, i) => (
-                        <div 
-                            key={i} 
-                            className={`${skeletonWidthClass} bg-[var(--bg-elevated)] rounded-xl animate-pulse`} 
+                        <div
+                            key={i}
+                            className={`${skeletonWidthClass} bg-[var(--bg-tertiary)] rounded-2xl animate-pulse`}
                         />
                     ))}
                 </div>
             ) : (
-                <div className={`grid ${gridColsClass} gap-2 md:gap-4`}>
+                <div className={`grid ${gridColsClass} gap-3 sm:gap-4`}>
                     {[...Array(12)].map((_, i) => (
-                        <div key={i} className={`${cardAspect === 'landscape' ? 'aspect-video' : 'aspect-[2/3]'} bg-[var(--bg-elevated)] rounded-lg animate-pulse`} />
+                        <div key={i} className={`${cardAspect === 'landscape' ? 'aspect-video' : 'aspect-[2/3]'} bg-[var(--bg-tertiary)] rounded-2xl animate-pulse`} />
                     ))}
                 </div>
             )}
@@ -208,36 +208,38 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
     if (movies.length === 0) return null;
 
     return (
-        <div className="mb-8 group/row relative">
-            <h2 className="text-base md:text-lg font-bold mb-3.5 text-[var(--text-primary)] flex items-center gap-2">
-                <span className="w-1 h-5 bg-accent rounded-full" />
-                {title}
+        <section className="mb-8 group/row relative">
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                    {title}
+                </h2>
                 {category && (
-                    <Link 
-                        to={`/?category=${category}`} 
+                    <Link
+                        to={`/?category=${category}`}
                         tabIndex={0}
-                        className="text-[9px] font-bold text-[var(--text-dim)] hover:text-accent focus-visible:text-accent focus-visible:ring-2 focus-visible:ring-accent ml-1.5 px-1 py-0.5 rounded transition-colors uppercase tracking-widest"
+                        className="inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors px-2 py-1 rounded-full shrink-0"
                     >
-                        {t.viewAll}
+                        <span>{t.viewAll}</span>
+                        <ChevronRight size={14} />
                     </Link>
                 )}
-            </h2>
+            </div>
 
             {layout === 'row' ? (
                 <div className="relative group">
-                    {/* Left scroll fade & button */}
-                    <div className="hidden lg:block absolute left-0 top-0 bottom-0 z-20 w-14 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none scroll-fade-left" />
+                    <div className="hidden lg:block absolute left-0 top-0 bottom-4 z-10 w-10 opacity-0 group-hover:opacity-100 transition-opacity duration-250 pointer-events-none scroll-fade-left" />
                     <button
+                        type="button"
                         onClick={() => scroll('left')}
-                        className="hidden lg:flex absolute left-0 top-0 bottom-0 z-20 w-12 items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/50 active:scale-95 transition-all duration-300 rounded-r-lg"
+                        className="hidden lg:flex absolute left-2 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full liquid-glass items-center justify-center opacity-0 group-hover:opacity-100 text-[var(--text-primary)] hover:text-[var(--accent)] transition-all"
                         aria-label="Scroll left"
                     >
-                        <ChevronLeft size={36} className="text-[var(--text-primary)] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" strokeWidth={2} />
+                        <ChevronLeft size={22} />
                     </button>
 
                     <div
                         ref={rowRef}
-                        className={`flex gap-3 overflow-x-auto pb-4 scrollbar-hide select-none overscroll-x-contain ${
+                        className={`flex gap-3 sm:gap-4 overflow-x-auto pb-2 scrollbar-hide select-none overscroll-x-contain ${
                             isDragging ? 'cursor-grabbing snap-none' : 'cursor-grab snap-x snap-mandatory'
                         }`}
                         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
@@ -246,8 +248,8 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
                         onPointerMove={handlePointerMove}
                     >
                         {movies.map((movie, idx) => (
-                            <div 
-                                key={`${rowId || title}-${movie.id || movie.slug || movie.title}`} 
+                            <div
+                                key={`${rowId || title}-${movie.id || movie.slug || movie.title}`}
                                 className={`${cardWidthClass} flex-shrink-0 snap-start`}
                             >
                                 <MovieCard
@@ -260,24 +262,24 @@ const MovieRow = ({ rowId, title, category, searchQuery, limit, layout = 'row', 
                         ))}
                     </div>
 
-                    {/* Right scroll fade & button */}
-                    <div className="hidden lg:block absolute right-0 top-0 bottom-0 z-20 w-14 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none scroll-fade-right" />
+                    <div className="hidden lg:block absolute right-0 top-0 bottom-4 z-10 w-10 opacity-0 group-hover:opacity-100 transition-opacity duration-250 pointer-events-none scroll-fade-right" />
                     <button
+                        type="button"
                         onClick={() => scroll('right')}
-                        className="hidden lg:flex absolute right-0 top-0 bottom-0 z-20 w-12 items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-black/50 active:scale-95 transition-all duration-300 rounded-l-lg"
+                        className="hidden lg:flex absolute right-2 top-[38%] -translate-y-1/2 z-20 w-11 h-11 rounded-full liquid-glass items-center justify-center opacity-0 group-hover:opacity-100 text-[var(--text-primary)] hover:text-[var(--accent)] transition-all"
                         aria-label="Scroll right"
                     >
-                        <ChevronRight size={36} className="text-[var(--text-primary)] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]" strokeWidth={2} />
+                        <ChevronRight size={22} />
                     </button>
                 </div>
             ) : (
-                <div className={`grid ${gridColsClass} gap-2 md:gap-4`}>
+                <div className={`grid ${gridColsClass} gap-3 sm:gap-4`}>
                     {movies.map((movie, idx) => (
                         <MovieCard key={`${rowId || title}-${movie.id || movie.slug || movie.title}`} movie={movie} aspectRatio={cardAspect} priority={idx < 6} />
                     ))}
                 </div>
             )}
-        </div>
+        </section>
     );
 };
 

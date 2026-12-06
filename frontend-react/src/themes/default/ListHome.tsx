@@ -10,36 +10,6 @@ import { useSmartRecommendations } from '../../hooks/useSmartRecommendations';
 import { useAuth } from '../../context/AuthContext';
 import type { Movie } from '../../types';
 
-const GENRE_COLORS: Record<string, string> = {
-    'hanh-dong': 'bg-emerald-500',
-    'tinh-cam': 'bg-red-500',
-    'hai-huoc': 'bg-amber-500',
-    'co-trang': 'bg-purple-500',
-    'tam-ly': 'bg-yellow-500',
-    'hinh-su': 'bg-red-400',
-    'chien-tranh': 'bg-blue-500',
-    'the-thao': 'bg-orange-500',
-    'vo-thuat': 'bg-cyan-500',
-    'vien-tuong': 'bg-indigo-500',
-    'phieu-luu': 'bg-teal-500',
-    'khoa-hoc': 'bg-sky-500',
-    'kinh-di': 'bg-slate-600',
-    'am-nhac': 'bg-pink-500',
-    'than-thoai': 'bg-violet-500',
-    'tai-lieu': 'bg-stone-500',
-    'gia-dinh': 'bg-lime-500',
-    'chinh-kich': 'bg-rose-500',
-    'bi-an': 'bg-gray-500',
-    'hoc-duong': 'bg-cyan-400',
-    'kinh-dien': 'bg-amber-600',
-    'phim-18': 'bg-red-700',
-    'short-drama': 'bg-fuchsia-500',
-};
-
-function getGenreColor(id: string): string {
-    return GENRE_COLORS[id] || 'bg-gray-500';
-}
-
 interface NumberedListProps {
     title: string;
     icon: React.ReactNode;
@@ -49,28 +19,29 @@ interface NumberedListProps {
 }
 
 const NumberedList = ({ title, icon, movies, maxItems = 10, onNavigate }: NumberedListProps) => (
-    <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-3">
+    <div className="flex-1 min-w-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-[var(--separator)]">
             <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
                 {icon}
                 {title}
             </h3>
-            <span className="text-xs text-[var(--text-dim)] flex items-center gap-0.5 cursor-pointer hover:text-[var(--accent)]">
+            <span className="text-xs text-[var(--text-dim)] flex items-center gap-0.5">
                 Xem thêm <ChevronRight size={12} />
             </span>
         </div>
-        <div className="space-y-0.5">
+        <div className="space-y-1">
             {movies.slice(0, maxItems).map((movie, idx) => (
-                <div
+                <button
                     key={`${movie.id}-${idx}`}
+                    type="button"
                     onClick={() => onNavigate(movie.slug)}
-                    className="flex items-center gap-2.5 py-1.5 cursor-pointer hover:bg-[var(--bg-tertiary)] rounded-lg px-1.5 transition-colors group"
+                    className="w-full text-left flex items-center gap-2.5 min-h-[46px] py-1.5 hover:bg-[var(--bg-tertiary)] rounded-xl px-2 transition-colors group"
                 >
-                    <span className="text-xs font-bold text-[var(--text-dim)] w-4 text-center flex-shrink-0">{idx + 1}</span>
+                    <span className="text-xs font-bold text-[var(--text-dim)] w-4 text-center shrink-0 tabular-nums">{idx + 1}</span>
                     <img
                         src={movie.thumbnail || movie.backdrop || ''}
                         alt={movie.title}
-                        className="w-8 h-10 object-cover rounded flex-shrink-0"
+                        className="w-8 h-10 object-cover rounded-md shrink-0 bg-[var(--bg-tertiary)]"
                         loading="lazy"
                         onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                     />
@@ -78,46 +49,40 @@ const NumberedList = ({ title, icon, movies, maxItems = 10, onNavigate }: Number
                         <p className="text-xs font-medium text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">{movie.title}</p>
                     </div>
                     {movie.quality && (
-                        <span className="text-[10px] font-medium text-[var(--accent)] flex-shrink-0">{movie.quality}</span>
+                        <span className="text-[11px] font-medium text-[var(--accent)] shrink-0">{movie.quality}</span>
                     )}
-                </div>
+                </button>
             ))}
         </div>
     </div>
 );
 
-interface GenreListProps {
-    title: string;
-    maxItems?: number;
-}
-
-const GenreList = ({ title, maxItems = 10 }: GenreListProps) => {
+const GenreList = ({ title, maxItems = 10 }: { title: string; maxItems?: number }) => {
     const navigate = useNavigate();
     return (
-        <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                    {title}
-                </h3>
-                <span className="text-xs text-[var(--text-dim)] flex items-center gap-0.5 cursor-pointer hover:text-[var(--accent)]">
+        <div className="flex-1 min-w-0 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5">
+            <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-[var(--separator)]">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">{title}</h3>
+                <span className="text-xs text-[var(--text-dim)] flex items-center gap-0.5">
                     Xem thêm <ChevronRight size={12} />
                 </span>
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
                 {GENRES.slice(0, maxItems).map((genre, idx) => (
-                    <div
+                    <button
                         key={genre.id}
+                        type="button"
                         onClick={() => navigate(`/?category=${genre.id}`)}
-                        className="flex items-center gap-2.5 py-1.5 cursor-pointer hover:bg-[var(--bg-tertiary)] rounded-lg px-1.5 transition-colors group"
+                        className="w-full text-left flex items-center gap-2.5 min-h-[44px] py-1.5 hover:bg-[var(--bg-tertiary)] rounded-xl px-2 transition-colors group"
                     >
-                        <span className="text-xs font-bold text-[var(--text-dim)] w-4 text-center flex-shrink-0">{idx + 1}</span>
-                        <span className={`text-[10px] font-bold text-white px-2 py-0.5 rounded ${getGenreColor(genre.id)} flex-shrink-0`}>
+                        <span className="text-xs font-bold text-[var(--text-dim)] w-4 text-center shrink-0 tabular-nums">{idx + 1}</span>
+                        <span className="text-xs font-semibold text-[var(--accent)] bg-[var(--accent-bg)] px-2.5 py-0.5 rounded-full shrink-0">
                             {genre.vi}
                         </span>
-                        <p className="text-xs font-medium text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">
+                        <p className="text-xs font-medium text-[var(--text-secondary)] truncate group-hover:text-[var(--text-primary)] transition-colors">
                             {genre.en}
                         </p>
-                    </div>
+                    </button>
                 ))}
             </div>
         </div>
@@ -158,17 +123,17 @@ export const ListHome = () => {
 
     return (
         <Layout>
-            <div className="px-4 sm:px-6 lg:px-12 pt-6 pb-12 space-y-8">
-                {/* Login Prompt Banner */}
+            <div className="px-4 sm:px-6 lg:px-10 pt-6 pb-12 space-y-8">
                 {!isAuthenticated && (
-                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-primary)] rounded-2xl p-5 sm:p-6">
+                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6">
                         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                             <div className="flex-1">
                                 <h2 className="text-lg font-bold text-[var(--text-primary)] mb-1">Đăng nhập để lưu phim xem tiếp</h2>
-                                <p className="text-xs text-[var(--text-muted)] mb-3">Lưu phim đang xem, đồng bộ trên nhiều thiết bị, tạo danh sách riêng – hoàn toàn miễn phí.</p>
+                                <p className="text-xs text-[var(--text-muted)] mb-3">Lưu phim đang xem, đồng bộ trên nhiều thiết bị, tạo danh sách riêng.</p>
                                 <button
-                                    onClick={() => navigate('/login')}
-                                    className="flex items-center gap-2 text-sm font-bold text-[var(--accent)] bg-[var(--accent-bg)] hover:bg-[var(--accent-bg-hover)] px-4 py-2 rounded-xl transition-colors"
+                                    type="button"
+                                    onClick={() => navigate('/my-list')}
+                                    className="min-h-[40px] flex items-center gap-2 text-xs font-semibold text-[var(--accent-contrast)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-4 py-2 rounded-full transition-colors"
                                 >
                                     <LogIn size={14} />
                                     Đăng nhập
@@ -177,14 +142,13 @@ export const ListHome = () => {
                             <div className="hidden sm:grid grid-cols-2 gap-3 text-xs text-[var(--text-muted)]">
                                 <div className="flex items-center gap-2"><Clock size={13} className="text-[var(--accent)]" /> Lưu tiến trình xem</div>
                                 <div className="flex items-center gap-2"><Heart size={13} className="text-[var(--accent)]" /> Thêm phim yêu thích</div>
-                                <div className="flex items-center gap-2"><BookmarkCheck size={13} className="text-[var(--accent)]" /> Đồng bộ đã thiết bị</div>
+                                <div className="flex items-center gap-2"><BookmarkCheck size={13} className="text-[var(--accent)]" /> Đồng bộ đa thiết bị</div>
                                 <div className="flex items-center gap-2"><Users size={13} className="text-[var(--accent)]" /> Tạo danh sách riêng</div>
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* Three Column Numbered Lists */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <NumberedList
                         title="Sôi nổi nhất"
@@ -198,34 +162,30 @@ export const ListHome = () => {
                         movies={savedMovies.length > 0 ? savedMovies : trendingMovies.slice(10, 20)}
                         onNavigate={handleNavigate}
                     />
-                    <GenreList
-                        title="Thể loại Hot"
-                    />
+                    <GenreList title="Thể loại Hot" />
                 </div>
 
-                {/* Continue Watching */}
                 {continueWatching.length > 0 && (
                     <section>
-                        <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4 flex items-center gap-2">
-                            <span className="w-1 h-5 bg-[var(--accent)] rounded-full" />
+                        <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4">
                             {t.continueWatching}
                         </h2>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                             {continueWatching.map((movie, idx) => (
                                 <div
                                     key={`${movie.id}-${idx}`}
                                     onClick={() => handleNavigate(movie.slug)}
                                     className="group cursor-pointer"
                                 >
-                                    <div className="relative aspect-[2/3] rounded-lg overflow-hidden bg-[var(--bg-elevated)]">
+                                    <div className="relative aspect-[2/3] rounded-2xl overflow-hidden bg-[var(--bg-tertiary)]">
                                         <img
                                             src={movie.thumbnail || movie.backdrop || ''}
                                             alt={movie.title}
-                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                                             loading="lazy"
                                         />
                                         {movie.currentEpisode && (
-                                            <div className="absolute top-1.5 left-1.5 bg-[var(--accent)] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                                            <div className="absolute top-2 left-2 bg-[var(--accent)] text-[var(--accent-contrast)] text-[11px] font-semibold px-2 py-0.5 rounded-md tabular-nums">
                                                 Tập {movie.currentEpisode}
                                             </div>
                                         )}
@@ -237,51 +197,42 @@ export const ListHome = () => {
                                                 />
                                             </div>
                                         )}
-                                        <div className="absolute top-1.5 right-1.5 bg-black/60 text-white text-[10px] px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {movie.watchedTimestamp && movie.duration
-                                                ? `${Math.floor((movie.duration - movie.watchedTimestamp) / 60)} left`
-                                                : ''}
-                                        </div>
                                     </div>
-                                    <p className="text-xs font-medium text-[var(--text-primary)] mt-1.5 truncate group-hover:text-[var(--accent)] transition-colors">{movie.title}</p>
-                                    {movie.year && <p className="text-[10px] text-[var(--text-dim)]">{movie.year}</p>}
+                                    <p className="text-xs font-semibold text-[var(--text-primary)] mt-2 truncate group-hover:text-[var(--accent)] transition-colors">{movie.title}</p>
+                                    {movie.year && <p className="text-xs text-[var(--text-muted)] tabular-nums">{movie.year}</p>}
                                 </div>
                             ))}
                         </div>
                     </section>
                 )}
 
-                {/* Recommendations */}
                 {recommendations.length > 0 && (
                     <section>
                         {recommendations.map(rec => (
                             <div key={rec.id} className="mb-6">
-                                <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4 flex items-center gap-2">
-                                    <span className="w-1 h-5 bg-[var(--accent)] rounded-full" />
-                                    {rec.title}
-                                </h2>
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-4">
+                                <h2 className="text-lg font-bold text-[var(--text-primary)] mb-4">{rec.title}</h2>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                                     {trendingMovies.slice(0, 6).map((movie, idx) => (
                                         <div
                                             key={`${movie.id}-${idx}`}
                                             onClick={() => handleNavigate(movie.slug)}
                                             className="group cursor-pointer"
                                         >
-                                            <div className="relative aspect-[2/3] rounded-lg overflow-hidden bg-[var(--bg-elevated)]">
+                                            <div className="relative aspect-[2/3] rounded-2xl overflow-hidden bg-[var(--bg-tertiary)]">
                                                 <img
                                                     src={movie.thumbnail || movie.backdrop || ''}
                                                     alt={movie.title}
-                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                                                     loading="lazy"
                                                 />
                                                 {movie.quality && (
-                                                    <div className="absolute top-1.5 right-1.5 bg-[var(--accent)] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                                                    <div className="absolute top-2 right-2 bg-[var(--accent)] text-[var(--accent-contrast)] text-[11px] font-semibold px-2 py-0.5 rounded-md">
                                                         {movie.quality}
                                                     </div>
                                                 )}
                                             </div>
-                                            <p className="text-xs font-medium text-[var(--text-primary)] mt-1.5 truncate group-hover:text-[var(--accent)] transition-colors">{movie.title}</p>
-                                            {movie.year && <p className="text-[10px] text-[var(--text-dim)]">{movie.year}</p>}
+                                            <p className="text-xs font-semibold text-[var(--text-primary)] mt-2 truncate group-hover:text-[var(--accent)] transition-colors">{movie.title}</p>
+                                            {movie.year && <p className="text-xs text-[var(--text-muted)] tabular-nums">{movie.year}</p>}
                                         </div>
                                     ))}
                                 </div>

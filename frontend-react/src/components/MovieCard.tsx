@@ -25,9 +25,7 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                 const jsonStr = url.substring(start, end + 1);
                 const parsed = JSON.parse(jsonStr);
                 const path = parsed.original || parsed.poster || parsed.resize || '';
-                if (path) {
-                    url = path;
-                }
+                if (path) url = path;
             } catch { /* ignore malformed JSON thumbnails */ }
         }
         if (url.startsWith('//')) return `https:${url}`;
@@ -39,11 +37,6 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
     const primaryRaw = getCleanUrl(aspectRatio === 'landscape' ? (movie.backdrop || movie.thumbnail) : (movie.thumbnail || movie.backdrop));
     const secondaryRaw = getCleanUrl(aspectRatio === 'landscape' ? movie.thumbnail : movie.backdrop);
 
-    // Build fallback candidates cascade:
-    // 1. Primary via backend proxy
-    // 2. Primary direct
-    // 3. Secondary via backend proxy (if different)
-    // 4. Secondary direct (if different)
     const candidates: string[] = [];
     if (primaryRaw) {
         candidates.push(`/api/images/proxy?url=${encodeURIComponent(primaryRaw)}&width=${imageWidth}`);
@@ -62,7 +55,6 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
 
     const currentCandidate = candidates[candidateIndex] || '';
 
-    // Reset image state whenever candidate URLs change (e.g. card re-used for different movie)
     /* eslint-disable react-hooks/set-state-in-effect */
     useEffect(() => {
         setCandidateIndex(0);
@@ -107,7 +99,6 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
     const aspectClass = aspectRatio === 'landscape' ? 'aspect-video' : 'aspect-[2/3]';
     const targetUrl = linkTo === 'watch' ? `/watch/${movie.slug}` : `/phim/${movie.slug}`;
 
-    // Status / Translation tag format (P.Đề, TM, LT)
     const getBadgeLabel = () => {
         if (movie.lang) {
             const l = movie.lang.toLowerCase();
@@ -127,15 +118,14 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                 onFocus={(e) => {
                     e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 }}
-                className={`block relative ${aspectClass} rounded-lg overflow-hidden bg-[var(--bg-2)] border border-white/5 shadow-md hover:shadow-xl hover:shadow-[var(--accent)]/10 transition-all duration-300 tv-card-focus focus-visible:ring-4 focus-visible:ring-accent focus-visible:scale-105 ${isDragging ? 'pointer-events-none' : ''}`}
+                className={`block relative ${aspectClass} rounded-2xl overflow-hidden bg-[var(--bg-secondary)] border border-[var(--border-subtle)] shadow-sm group-hover/card:shadow-lg transition-all duration-300 tv-card-focus ${isDragging ? 'pointer-events-none' : ''}`}
                 draggable={false}
             >
                 {!imgError ? (
                     <>
-                        {/* Animated loading skeleton */}
                         {!imgLoaded && (
                             <div className="absolute inset-0 bg-[var(--bg-tertiary)] animate-pulse flex items-center justify-center">
-                                <ImageIcon className="w-8 h-8 text-[var(--text-dim)] opacity-20" />
+                                <ImageIcon className="w-8 h-8 text-[var(--text-dim)] opacity-30" />
                             </div>
                         )}
                         {currentCandidate && (
@@ -148,61 +138,61 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                                 referrerPolicy="no-referrer"
                                 onLoad={handleImgLoad}
                                 onError={handleImgError}
-                                className={`w-full h-full object-cover transition-transform duration-500 group-hover/card:scale-105 group-focus-within/card:scale-105 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+                                className={`w-full h-full object-cover transition-transform duration-500 group-hover/card:scale-[1.03] group-focus-within/card:scale-[1.03] ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
                                 draggable={false}
                             />
                         )}
-                        {/* RoPhim hover mask */}
-                        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 pointer-events-none" />
                     </>
                 ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-elevated)] text-[var(--text-dim)] p-4 text-center">
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-elevated)] text-[var(--text-muted)] p-4 text-center">
                         <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
                         <span className="text-xs font-medium leading-tight">{movie.title}</span>
                     </div>
                 )}
 
-                {/* Rank number top-right */}
+                {/* Rank number */}
                 {rank !== undefined && (
                     <div
-                        className="absolute top-0 right-2 z-10 pointer-events-none text-white text-4xl md:text-5xl font-extrabold leading-none text-right"
-                        style={{ textShadow: '0 2px 3px rgba(0,0,0,0.6)', lineHeight: 1.1 }}
+                        className="absolute top-1.5 right-2.5 z-10 pointer-events-none text-white text-3xl sm:text-4xl font-bold leading-none tabular-nums"
+                        style={{ textShadow: '0 2px 6px rgba(0,0,0,0.75)' }}
                     >
                         {rank}
                     </div>
                 )}
 
-                {/* RoPhim Center Play Button on Hover */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 transition-all duration-300 flex items-center justify-center pointer-events-none">
-                    <div className="btn-play-rophim p-3.5 rounded-full shadow-xl">
-                        <Play className="w-5 h-5 fill-current text-[#191b24]" />
+                {/* Hover Play Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 transition-opacity duration-250 flex items-center justify-center pointer-events-none">
+                    <div className="w-11 h-11 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center shadow-lg">
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
                     </div>
                 </div>
 
-                {/* RoPhim bottom center badge (P.Đề / TM / LT) */}
-                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-                    <span className="inline-block bg-black/65 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-medium text-white/90 border border-white/10 shadow">
+                {/* Top-left episode / remaining time */}
+                {(movie.currentEpisode || (movie.watchedTimestamp && movie.duration && remainingTime > 0)) && (
+                    <div className="absolute top-2 left-2 flex flex-col gap-1 z-10 pointer-events-none">
+                        {movie.currentEpisode && (
+                            <span className="bg-[var(--accent)] text-[var(--accent-contrast)] px-2 py-0.5 rounded-md text-[11px] font-semibold shadow-sm tabular-nums">
+                                Tập {movie.currentEpisode}
+                            </span>
+                        )}
+                        {movie.watchedTimestamp && movie.duration && remainingTime > 0 && (
+                            <span className="bg-black/75 px-2 py-0.5 rounded-md text-[11px] font-medium text-white tabular-nums">
+                                {formatTime(remainingTime)} left
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {/* Bottom-right subtle translation badge */}
+                <div className="absolute bottom-2 right-2 z-10 pointer-events-none">
+                    <span className="inline-block bg-black/70 px-2 py-0.5 rounded-md text-[11px] font-medium text-white/95 border border-white/10">
                         {getBadgeLabel()}
                     </span>
                 </div>
 
-                {/* Top badges (Tập / Time remaining) */}
-                <div className="absolute top-2 left-2 flex flex-col gap-1 z-10 pointer-events-none">
-                    {movie.currentEpisode && (
-                        <div className="bg-[var(--accent)] text-[var(--primary-button-text)] px-1.5 py-0.5 rounded text-[9px] font-bold shadow">
-                            Tập {movie.currentEpisode}
-                        </div>
-                    )}
-                    {movie.watchedTimestamp && movie.duration && remainingTime > 0 && (
-                        <div className="bg-black/75 backdrop-blur-md px-1.5 py-0.5 rounded text-[9px] font-medium text-white/90 border border-white/10">
-                            {formatTime(remainingTime)} left
-                        </div>
-                    )}
-                </div>
-
-                {/* Video Playback Progress Bar */}
+                {/* Playback Progress Bar */}
                 {progressPercent > 0 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
+                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/25">
                         <div
                             className="h-full bg-[var(--accent)] transition-all duration-300"
                             style={{ width: `${Math.min(progressPercent, 100)}%` }}
@@ -211,16 +201,16 @@ export const MovieCard = ({ movie, className = '', isDragging = false, aspectRat
                 )}
             </Link>
 
-            {/* RoPhim Title & Subtitle (2 Lines) */}
-            <div className="mt-2 text-left px-0.5">
+            {/* Title & Subtitle */}
+            <div className="mt-2 text-left px-0.5 space-y-0.5">
                 <Link
                     to={targetUrl}
-                    className="font-medium text-white text-xs md:text-sm leading-tight line-clamp-1 group-hover/card:text-[var(--accent)] transition-colors"
+                    className="block font-semibold text-[var(--text-primary)] text-[13px] sm:text-sm leading-snug line-clamp-1 group-hover/card:text-[var(--accent)] transition-colors"
                     title={movie.title}
                 >
                     {movie.title}
                 </Link>
-                <p className="text-[11px] text-[var(--text-base)] line-clamp-1 mt-0.5 font-normal">
+                <p className="text-xs text-[var(--text-muted)] line-clamp-1 tabular-nums">
                     {movie.original_title || movie.year || (movie.rating ? `★ ${movie.rating}` : '')}
                 </p>
             </div>

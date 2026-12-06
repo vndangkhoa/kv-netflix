@@ -19,12 +19,18 @@ export default defineConfig({
         'pwa-maskable-512x512.png'
       ],
       manifest: {
+        id: '/',
         name: 'KV Netflix',
-        short_name: 'KV',
-        description: 'Modern Movie Streaming Service',
-        theme_color: '#191b24',
-        background_color: '#191b24',
+        short_name: 'KV Netflix',
+        description: 'Self-hosted cinema & series streaming platform',
+        start_url: '/',
+        scope: '/',
+        orientation: 'any',
+        theme_color: '#0B0C10',
+        background_color: '#0B0C10',
         display: 'standalone',
+        display_override: ['window-controls-overlay', 'standalone'],
+        categories: ['entertainment', 'video'],
         icons: [
           {
             src: 'favicon.svg',
@@ -34,7 +40,8 @@ export default defineConfig({
           {
             src: 'pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
             src: 'pwa-512x512.png',
@@ -48,7 +55,77 @@ export default defineConfig({
             type: 'image/png',
             purpose: 'maskable'
           }
+        ],
+        shortcuts: [
+          {
+            name: 'Home',
+            short_name: 'Home',
+            url: '/',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Browse Catalog',
+            short_name: 'Browse',
+            url: '/danh-sach',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Release Schedule',
+            short_name: 'Schedule',
+            url: '/lich-chieu',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'My List',
+            short_name: 'My List',
+            url: '/my-list',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Sources',
+            short_name: 'Sources',
+            url: '/extensions',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          }
         ]
+      },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/stream'),
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/images/proxy'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'kv-image-proxy-cache',
+              expiration: {
+                maxEntries: 300,
+                maxAgeSeconds: 604800,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/videos/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'kv-catalog-api-cache',
+              networkTimeoutSeconds: 5,
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 3600,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
       devOptions: {
         enabled: false
@@ -58,7 +135,16 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: process.env.VITE_API_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
+  preview: {
+    proxy: {
+      '/api': {
+        target: process.env.VITE_API_TARGET || 'http://localhost:8000',
         changeOrigin: true,
         secure: false,
       },

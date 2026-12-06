@@ -1,12 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fff1cc"/>
-      <stop offset="35%" stop-color="#ffd875"/>
-      <stop offset="100%" stop-color="#f59e0b"/>
+    <radialGradient id="apertureGlow" cx="50%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#F5C451" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#F5C451" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0B0C10" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171923"/>
+      <stop offset="100%" stop-color="#0B0C10"/>
+    </linearGradient>
+    <linearGradient id="goldGlyph" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE49E"/>
+      <stop offset="50%" stop-color="#F5C451"/>
+      <stop offset="100%" stop-color="#D99B1E"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#gold)"/>
-  <rect x="2" y="2" width="508" height="508" rx="110" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="3"/>
-  <path fill="#191b24" d="M 30.65 141.0 H 89.96 V 224.96 L 175.46 141.0 H 244.32 L 133.56 249.91 L 255.72 371.0 H 181.47 L 89.96 280.42 V 371.0 H 30.65 Z M 240.32 141.0 H 299.93 L 360.94 310.77 L 421.79 141.0 H 481.41 L 396.22 371.0 H 325.51 Z"/>
+  <rect width="512" height="512" rx="114" fill="url(#bgGrad)"/>
+  <rect width="512" height="512" rx="114" fill="url(#apertureGlow)"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="rgba(245,196,81,0.14)" stroke-width="2"/>
+  <rect x="3" y="3" width="506" height="506" rx="111" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4"/>
+  <g transform="translate(256 256) scale(0.76) translate(-256 -256)">
+    <path fill="url(#goldGlyph)" d="M 30.65 141.0 H 89.96 V 224.96 L 175.46 141.0 H 244.32 L 133.56 249.91 L 255.72 371.0 H 181.47 L 89.96 280.42 V 371.0 H 30.65 Z M 240.32 141.0 H 299.93 L 360.94 310.77 L 421.79 141.0 H 481.41 L 396.22 371.0 H 325.51 Z"/>
+  </g>
 </svg>

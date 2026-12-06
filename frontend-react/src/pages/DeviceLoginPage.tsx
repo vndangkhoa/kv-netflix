@@ -28,17 +28,15 @@ export default function DeviceLoginPage() {
     };
 
     return (
-        <div className="min-h-screen bg-[var(--bg-primary)] flex items-center justify-center px-4">
-            <div className="w-full max-w-sm">
-                <div className="text-center mb-8">
-                    <h1 className="text-2xl font-bold text-[var(--text-primary)] mb-2">{t.pairDevice}</h1>
-                    <p className="text-[var(--text-muted)] text-sm">
-                        {t.enterCodeFromDevice}
-                    </p>
+        <div className="min-h-screen bg-[var(--bg-primary)] flex items-center justify-center px-4 safe-area-top safe-area-bottom">
+            <div className="w-full max-w-sm bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-6 shadow-xl">
+                <div className="text-center mb-6">
+                    <h1 className="text-2xl font-bold text-[var(--text-primary)] mb-1.5">{t.pairDevice}</h1>
+                    <p className="text-[var(--text-muted)] text-sm">{t.enterCodeFromDevice}</p>
                 </div>
 
                 {error && (
-                    <div className="bg-red-500/10 border border-red-500/30 text-red-500 text-sm px-4 py-2 rounded-lg mb-4">
+                    <div className="bg-red-500/10 border border-red-500/30 text-red-500 text-sm px-4 py-2.5 rounded-xl mb-4">
                         {error}
                     </div>
                 )}
@@ -49,24 +47,21 @@ export default function DeviceLoginPage() {
                         value={code}
                         onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         maxLength={6}
-                        tabIndex={0}
-                        className="w-full px-3 py-3 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl text-[var(--text-primary)] text-center text-3xl tracking-[0.5em] font-mono focus:outline-none focus:ring-4 focus:ring-accent focus-visible:scale-105 transition-all"
+                        className="w-full min-h-[54px] px-3 py-3 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-2xl text-[var(--text-primary)] text-center text-3xl tracking-[0.5em] font-mono tabular-nums focus:outline-none focus:border-[var(--accent)]"
                         placeholder="000000"
                         autoFocus
                     />
                     <button
                         type="submit"
                         disabled={code.length < 6 || loading}
-                        tabIndex={0}
-                        className="w-full py-3 bg-accent hover:bg-accent-hover disabled:opacity-50 text-[var(--accent-contrast)] text-sm font-bold rounded-xl transition-all focus-visible:ring-4 focus-visible:ring-accent focus-visible:scale-105"
+                        className="w-full min-h-[44px] py-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-contrast)] text-sm font-semibold rounded-full transition-colors"
                     >
                         {loading ? t.loggingIn : t.login}
                     </button>
                 </form>
 
-                <p className="text-center text-xs text-[var(--text-muted)] mt-6">
-                    {t.noAccount}{' '}
-                    <button onClick={() => navigate('/')} tabIndex={0} className="text-accent hover:text-accent-hover font-medium focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
+                <p className="text-center text-xs text-[var(--text-muted)] mt-5">
+                    <button type="button" onClick={() => navigate('/')} className="text-[var(--accent)] hover:underline font-semibold px-2 py-1">
                         {t.backToHome}
                     </button>
                 </p>

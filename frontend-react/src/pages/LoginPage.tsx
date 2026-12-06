@@ -53,26 +53,33 @@ export default function LoginPage({ onClose, onSwitchToRegister, onSwitchToReset
         <Modal onClose={onClose}>
             <h2 className="text-xl font-bold text-[var(--text-primary)] mb-4 text-center">{t.login}</h2>
 
-            {/* Mode toggle */}
-            <div className="flex gap-1 bg-[var(--bg-tertiary)] rounded-lg p-1 mb-4">
+            <div className="flex gap-1 bg-[var(--bg-tertiary)] rounded-2xl p-1 mb-4 border border-[var(--border-subtle)]">
                 <button
+                    type="button"
                     onClick={() => { setMode('password'); setError(''); }}
-                    tabIndex={0}
-                    className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all focus-visible:ring-2 focus-visible:ring-accent ${mode === 'password' ? 'bg-accent text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                    className={`flex-1 min-h-[38px] py-1.5 text-xs font-semibold rounded-xl transition-colors ${
+                        mode === 'password'
+                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
                 >
                     {t.email}
                 </button>
                 <button
+                    type="button"
                     onClick={() => { setMode('code'); setError(''); }}
-                    tabIndex={0}
-                    className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all focus-visible:ring-2 focus-visible:ring-accent ${mode === 'code' ? 'bg-accent text-white' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                    className={`flex-1 min-h-[38px] py-1.5 text-xs font-semibold rounded-xl transition-colors ${
+                        mode === 'code'
+                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
                 >
                     {t.loginWithCode}
                 </button>
             </div>
 
             {error && (
-                <div className="bg-red-500/10 border border-red-500/30 text-red-500 text-sm px-4 py-2 rounded-lg mb-4">
+                <div className="bg-red-500/10 border border-red-500/30 text-red-500 text-sm px-4 py-2.5 rounded-xl mb-4">
                     {error}
                 </div>
             )}
@@ -86,15 +93,14 @@ export default function LoginPage({ onClose, onSwitchToRegister, onSwitchToReset
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
-                            tabIndex={0}
-                            className="w-full px-3 py-2 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-primary)] placeholder-[var(--text-dim)] focus:outline-none focus:ring-4 focus:ring-accent focus-visible:scale-105 transition-all"
+                            className="w-full min-h-[44px] px-3.5 py-2.5 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--accent)]"
                             placeholder="email@example.com"
                         />
                     </div>
                     <div>
                         <div className="flex items-center justify-between mb-1">
                             <label className="block text-xs font-medium text-[var(--text-muted)]">{t.password}</label>
-                            <button type="button" onClick={onSwitchToReset} tabIndex={0} className="text-xs text-accent hover:text-accent-hover focus-visible:ring-2 focus-visible:ring-accent px-1 rounded transition-colors">
+                            <button type="button" onClick={onSwitchToReset} className="text-xs text-[var(--accent)] hover:underline px-1">
                                 {t.forgotPassword}
                             </button>
                         </div>
@@ -104,16 +110,14 @@ export default function LoginPage({ onClose, onSwitchToRegister, onSwitchToReset
                             onChange={(e) => setPassword(e.target.value)}
                             required
                             minLength={6}
-                            tabIndex={0}
-                            className="w-full px-3 py-2 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-lg text-sm text-[var(--text-primary)] placeholder-[var(--text-dim)] focus:outline-none focus:ring-4 focus:ring-accent focus-visible:scale-105 transition-all"
+                            className="w-full min-h-[44px] px-3.5 py-2.5 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-dim)] focus:outline-none focus:border-[var(--accent)]"
                             placeholder="••••••"
                         />
                     </div>
                     <button
                         type="submit"
                         disabled={loading}
-                        tabIndex={0}
-                        className="w-full py-2.5 bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-all focus-visible:ring-4 focus-visible:ring-accent focus-visible:scale-105 mt-1"
+                        className="w-full min-h-[44px] py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-contrast)] text-sm font-semibold rounded-full transition-colors mt-1"
                     >
                         {loading ? t.loggingIn : t.login}
                     </button>
@@ -126,25 +130,23 @@ export default function LoginPage({ onClose, onSwitchToRegister, onSwitchToReset
                         value={code}
                         onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         maxLength={6}
-                        tabIndex={0}
-                        className="w-full px-3 py-3 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-lg text-[var(--text-primary)] text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-4 focus:ring-accent focus-visible:scale-105 transition-all"
+                        className="w-full min-h-[52px] px-3 py-3 bg-[var(--bg-tertiary)] border border-[var(--border-primary)] rounded-xl text-[var(--text-primary)] text-center text-2xl tracking-[0.5em] font-mono tabular-nums focus:outline-none focus:border-[var(--accent)]"
                         placeholder="000000"
                         autoFocus
                     />
                     <button
                         type="submit"
                         disabled={code.length < 6 || loading}
-                        tabIndex={0}
-                        className="w-full py-2.5 bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-all focus-visible:ring-4 focus-visible:ring-accent focus-visible:scale-105"
+                        className="w-full min-h-[44px] py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-contrast)] text-sm font-semibold rounded-full transition-colors"
                     >
                         {loading ? t.loggingIn : t.login}
                     </button>
                 </form>
             )}
 
-            <p className="text-center text-xs text-[var(--text-muted)] mt-4">
+            <p className="text-center text-xs text-[var(--text-muted)] mt-5">
                 {t.noAccount}{' '}
-                <button onClick={onSwitchToRegister} tabIndex={0} className="text-accent hover:text-accent-hover font-medium focus-visible:ring-2 focus-visible:ring-accent rounded px-1">
+                <button type="button" onClick={onSwitchToRegister} className="text-[var(--accent)] hover:underline font-semibold px-1">
                     {t.register}
                 </button>
             </p>

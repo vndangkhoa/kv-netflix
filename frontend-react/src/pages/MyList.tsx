@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useMyList } from '../hooks/useMyList';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { Layout } from '../components/Layout';
 import { MovieCard } from '../components/MovieCard';
 import DevicePairPage from './DevicePairPage';
@@ -10,106 +11,107 @@ import type { Movie } from '../types';
 import {
     User, Monitor, LogOut, Trash2, Shield, Copy, Check,
     RefreshCw, Eye, EyeOff, AlertTriangle, Compass, Clock, Bookmark,
-    Settings, Lock, X
+    Settings, Lock, X, Sun, Moon, Globe
 } from 'lucide-react';
 import { useLang } from '../context/LanguageContext';
 
 type TabId = 'explore' | 'history' | 'saved' | 'account';
 
-const TABS: { id: TabId; labelKey: keyof Translations; icon: typeof User; authRequired: boolean }[] = [
+const TABS: { id: TabId; labelKey: 'explore' | 'history' | 'savedMovies' | 'account'; icon: typeof User; authRequired: boolean }[] = [
     { id: 'explore', labelKey: 'explore', icon: Compass, authRequired: true },
     { id: 'history', labelKey: 'history', icon: Clock, authRequired: false },
     { id: 'saved', labelKey: 'savedMovies', icon: Bookmark, authRequired: false },
     { id: 'account', labelKey: 'account', icon: Settings, authRequired: true },
 ];
 
-interface Translations {
-    explore: string; history: string; savedMovies: string; account: string;
-    signInToExplore: string; noWatchHistoryYet: string; startWatchingHint: string;
-    exploreTitle: string; exploreEmpty: string; exploreEmptyHint: string;
-    retry: string; loadingError: string; watchHistoryHint: string; noSavedMovies: string;
-    savedMoviesHint: string; loading: string; signInToSync: string;
-    connectedDevices: string; noDevices: string; changePassword: string;
-    currentPassword: string; newPassword: string; confirmPassword: string;
-    passwordMinHint: string; changePasswordBtn: string; changing: string;
-    passwordChanged: string; passwordMismatch: string; fillAllFields: string;
-    passwordMinLength: string; passwordChangeFailed: string; recoverAccount: string;
-    recoverDescription: string; saveKeySafely: string; generateNewKey: string;
-    createRecoveryKey: string; keyGeneratedError: string; generating: string;
-    pairDevice: string; logout: string; accountSecurity: string; devices: string;
-}
-
 export default function MyList() {
     const { savedMovies, watchHistory, setWatchHistory } = useMyList();
     const { user, isAuthenticated, logout } = useAuth();
-    const { t } = useLang();
+    const { t, lang } = useLang();
     const [tab, setTab] = useState<TabId>('history');
     const [showPairModal, setShowPairModal] = useState(false);
 
-    const visibleTabs = TABS.filter(t => !t.authRequired || isAuthenticated);
-    const currentTab = visibleTabs.find(t => t.id === tab) ? tab : visibleTabs[0]?.id || 'history';
+    const visibleTabs = TABS.filter(tItem => !tItem.authRequired || isAuthenticated);
+    const currentTab = visibleTabs.find(tItem => tItem.id === tab) ? tab : visibleTabs[0]?.id || 'history';
+    const isVi = lang === 'vi';
 
     return (
         <Layout>
-            {/* Top tab bar - all screens */}
-            <div className="sticky top-14 z-30 bg-[var(--bg-primary)]/95 backdrop-blur-sm border-b border-[var(--border-subtle)]">
-                <div className="px-4 sm:px-6 lg:px-12 py-2.5 overflow-x-auto scrollbar-hide flex sm:justify-center">
-                    <div className="flex gap-1 justify-start sm:justify-center">
-                        {visibleTabs.map(({ id, labelKey, icon: Icon }) => (
-                            <button
-                                key={id}
-                                onClick={() => setTab(id)}
-                                tabIndex={0}
-                                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl transition-all whitespace-nowrap focus-visible:ring-4 focus-visible:ring-accent focus-visible:scale-105 ${
-                                    currentTab === id
-                                        ? 'bg-accent text-white shadow-sm shadow-accent/20'
-                                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]'
-                                }`}
-                            >
-                                <Icon size={16} />
-                                {t[labelKey as keyof typeof t] as string}
-                            </button>
-                        ))}
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6">
+                {/* Header + Segmented Tab Bar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--separator)] pb-5">
+                    <div className="space-y-1">
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+                            {isVi ? 'Thư Viện Của Tôi' : 'My Library'}
+                        </h1>
+                        <p className="text-sm text-[var(--text-muted)]">
+                            {isVi ? 'Lịch sử xem, phim đã lưu và cài đặt tài khoản.' : 'Watch history, saved titles, and account preferences.'}
+                        </p>
                     </div>
-                </div>
-            </div>
 
-            {/* Main Content */}
-            <div className="pb-12">
-
-                {currentTab === 'explore' && isAuthenticated && <ExploreTab />}
-                {currentTab === 'history' && (
-                    <HistoryTab
-                        items={watchHistory}
-                        emptyKey="noWatchHistoryYet"
-                        hintKey="startWatchingHint"
-                        onRemove={(movieId: string) => {
-                            setWatchHistory(watchHistory.filter(m => m.id !== movieId));
-                        }}
-                    />
-                )}
-                {currentTab === 'saved' && <HistoryTab items={savedMovies} emptyKey="noSavedMovies" hintKey="savedMoviesHint" />}
-                {currentTab === 'account' && isAuthenticated && (
-                    <AccountSettings user={user!} logout={logout} onShowPair={() => setShowPairModal(true)} />
-                )}
-
-                {!isAuthenticated && (currentTab === 'explore' || currentTab === 'account') && (
-                    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pb-12">
-                        <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
-                            <User size={48} className="mb-4 opacity-30" />
-                            <p className="text-lg">{t.signInToExplore}</p>
-                            <p className="text-sm mt-1 opacity-70">{t.signInToSync}</p>
+                    <div className="overflow-x-auto scrollbar-hide">
+                        <div className="inline-flex items-center p-1 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-subtle)] gap-1 min-w-max">
+                            {visibleTabs.map(({ id, labelKey, icon: Icon }) => {
+                                const active = currentTab === id;
+                                return (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        onClick={() => setTab(id)}
+                                        tabIndex={0}
+                                        className={`min-h-[40px] flex items-center gap-2 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                                            active
+                                                ? 'bg-[var(--accent)] text-[var(--accent-contrast)] shadow-sm'
+                                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                        }`}
+                                    >
+                                        <Icon size={15} />
+                                        <span>{t[labelKey] as string}</span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
-                )}
+                </div>
+
+                {/* Tab Content */}
+                <div className="pb-8">
+                    {currentTab === 'explore' && isAuthenticated && <ExploreTab />}
+                    {currentTab === 'history' && (
+                        <HistoryTab
+                            items={watchHistory}
+                            emptyKey="noWatchHistoryYet"
+                            hintKey="startWatchingHint"
+                            onRemove={(movieId: string) => {
+                                setWatchHistory(watchHistory.filter(m => m.id !== movieId));
+                            }}
+                        />
+                    )}
+                    {currentTab === 'saved' && (
+                        <HistoryTab
+                            items={savedMovies}
+                            emptyKey="noSavedMovies"
+                            hintKey="savedMoviesHint"
+                        />
+                    )}
+                    {currentTab === 'account' && isAuthenticated && (
+                        <AccountSettings user={user!} logout={logout} onShowPair={() => setShowPairModal(true)} />
+                    )}
+
+                    {!isAuthenticated && (currentTab === 'explore' || currentTab === 'account') && (
+                        <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
+                            <User size={44} className="mb-3 opacity-30" />
+                            <p className="text-base font-medium text-[var(--text-primary)]">{t.signInToExplore}</p>
+                            <p className="text-sm mt-1">{t.signInToSync}</p>
+                        </div>
+                    )}
+                </div>
             </div>
 
             {showPairModal && <DevicePairPage onClose={() => setShowPairModal(false)} />}
         </Layout>
     );
 }
-
-// ── Explore Tab ───────────────────────────────────────────────────────
 
 function ExploreTab() {
     const [movies, setMovies] = useState<ExploreMovie[]>([]);
@@ -131,91 +133,98 @@ function ExploreTab() {
         setLoading(false);
     }
 
-    // Fetch-on-mount: the loader only sets state after the async fetch resolves.
     /* eslint-disable react-hooks/set-state-in-effect */
     useEffect(() => { loadExplore(); }, []);
     /* eslint-enable react-hooks/set-state-in-effect */
 
     return (
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pb-12">
+        <div>
             <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 rounded-lg bg-accent-bg">
-                    <Compass size={18} className="text-accent" />
+                <div className="w-10 h-10 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)] flex items-center justify-center">
+                    <Compass size={18} />
                 </div>
-                <h2 className="text-xl font-bold text-[var(--text-primary)]">{t.exploreTitle as string}</h2>
-                <button onClick={() => loadExplore(true)} className="ml-auto p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] rounded-lg transition-colors">
-                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)]">{t.exploreTitle as string}</h2>
+                <button
+                    type="button"
+                    onClick={() => loadExplore(true)}
+                    aria-label="Refresh recommendations"
+                    className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] rounded-full transition-colors"
+                >
+                    <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
                 </button>
             </div>
 
             {loading ? (
                 <div className="flex items-center justify-center py-20">
-                    <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                    <div className="w-8 h-8 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
                 </div>
             ) : error ? (
                 <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
                     <p className="text-sm mb-3">{error}</p>
-                    <button onClick={() => loadExplore(true)} className="px-4 py-2 text-sm font-medium text-[var(--accent-contrast)] bg-accent hover:bg-accent-hover rounded-lg transition-colors">
+                    <button
+                        type="button"
+                        onClick={() => loadExplore(true)}
+                        className="min-h-[44px] px-5 py-2 text-sm font-semibold text-[var(--accent-contrast)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-full transition-colors"
+                    >
                         {t.retry as string}
                     </button>
                 </div>
             ) : movies.length > 0 ? (
-                <div className="grid grid-cols-3 min-[400px]:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                     {movies.map((movie, index) => (
                         <MovieCard key={`${movie.id}-${index}`} movie={movie} />
                     ))}
                 </div>
             ) : (
-                <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
-                    <Compass size={48} className="mb-4 opacity-50" />
-                    <p className="text-base">{t.exploreEmpty as string}</p>
-                    <p className="text-sm mt-1 opacity-70">{t.exploreEmptyHint as string}</p>
+                <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)] bg-[var(--bg-secondary)] rounded-2xl border border-[var(--border-subtle)]">
+                    <Compass size={44} className="mb-3 opacity-40" />
+                    <p className="text-base font-medium text-[var(--text-primary)]">{t.exploreEmpty as string}</p>
+                    <p className="text-sm mt-1">{t.exploreEmptyHint as string}</p>
                 </div>
             )}
         </div>
     );
 }
 
-// ── History / Saved Tab ────────────────────────────────────────────────
-
 function HistoryTab({ items, emptyKey, hintKey, onRemove }: { items: Movie[]; emptyKey: string; hintKey: string; onRemove?: (id: string) => void }) {
     const { t } = useLang();
     return (
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pb-12">
+        <div>
             {items.length > 0 ? (
-                <div className="grid grid-cols-3 min-[400px]:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
                     {items.map((movie, index: number) => (
                         <div key={`${movie.id}-${index}`} className="relative group">
                             <MovieCard movie={movie} />
                             {onRemove && (
                                 <button
+                                    type="button"
                                     onClick={(e) => { e.preventDefault(); onRemove(movie.id); }}
-                                    className="absolute top-1 right-1 p-1 rounded-lg bg-black/60 text-white/80 hover:text-white hover:bg-black/80 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
-                                    aria-label="Remove"
+                                    className="absolute top-2 right-2 z-20 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600 transition-colors shadow"
+                                    aria-label={`Remove ${movie.title}`}
                                 >
-                                    <X size={14} />
+                                    <X size={15} />
                                 </button>
                             )}
                         </div>
                     ))}
                 </div>
             ) : (
-                <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
-                    <p className="text-base">{t[emptyKey as keyof typeof t] as string}</p>
-                    <p className="text-sm mt-1 opacity-70">{t[hintKey as keyof typeof t] as string}</p>
+                <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)] bg-[var(--bg-secondary)] rounded-2xl border border-[var(--border-subtle)] px-4 text-center">
+                    <p className="text-base font-semibold text-[var(--text-primary)]">{t[emptyKey as keyof typeof t] as string}</p>
+                    <p className="text-sm mt-1">{t[hintKey as keyof typeof t] as string}</p>
                 </div>
             )}
         </div>
     );
 }
 
-// ── Account Settings ──────────────────────────────────────────────────
-
 function AccountSettings({ user, logout, onShowPair }: { user: { id: number; name: string; email: string }; logout: () => void; onShowPair: () => void }) {
     const [devices, setDevices] = useState<Device[]>([]);
     const [loadingDevices, setLoadingDevices] = useState(true);
     const [removingId, setRemovingId] = useState<number | null>(null);
-    const { t, lang } = useLang();
+    const { t, lang, toggleLang } = useLang();
+    const { themePreference, setTheme } = useTheme();
+    const isVi = lang === 'vi';
 
     const [currentPw, setCurrentPw] = useState('');
     const [newPw, setNewPw] = useState('');
@@ -238,7 +247,6 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
         setLoadingDevices(false);
     }
 
-    // Fetch-on-mount: the loader only sets state after the async fetch resolves.
     /* eslint-disable react-hooks/set-state-in-effect */
     useEffect(() => { loadDevices(); }, []);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -281,54 +289,101 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
     }
 
     function copyKey() {
-        navigator.clipboard.writeText(recoveryKey);
+        navigator.clipboard?.writeText(recoveryKey);
         setKeyCopied(true);
         setTimeout(() => setKeyCopied(false), 2000);
     }
 
     return (
-        <div className="px-4 sm:px-6 lg:px-12 pb-12 max-w-4xl mx-auto">
-
-            {/* Profile Card */}
-            <div className="bg-gradient-to-br from-accent/5 to-transparent border border-[var(--border-subtle)] rounded-2xl p-6 mb-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                    <div className="w-16 h-16 rounded-full bg-gradient-to-br from-accent to-red-700 flex items-center justify-center flex-shrink-0 shadow-lg shadow-accent/25">
-                        <span className="text-2xl font-bold text-white">
-                            {user.name.charAt(0).toUpperCase()}
-                        </span>
+        <div className="max-w-4xl mx-auto space-y-6">
+            {/* Profile Summary Card */}
+            <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5">
+                    <div className="w-16 h-16 rounded-full bg-[var(--accent)] text-[var(--accent-contrast)] flex items-center justify-center shrink-0 text-2xl font-bold shadow">
+                        {user.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
-                        <h2 className="text-xl font-bold text-[var(--text-primary)]">{user.name}</h2>
-                        <p className="text-sm text-[var(--text-muted)]">{user.email}</p>
+                        <h2 className="text-xl font-bold text-[var(--text-primary)] truncate">{user.name}</h2>
+                        <p className="text-sm text-[var(--text-muted)] truncate">{user.email}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                         <button
+                            type="button"
                             onClick={onShowPair}
-                            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-accent bg-accent-bg hover:bg-accent-bg-hover rounded-xl transition-colors border border-accent/20"
+                            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[var(--accent)] bg-[var(--accent-bg)] hover:bg-[var(--accent-bg-hover)] rounded-full transition-colors"
                         >
                             <Monitor size={14} />
-                            {t.pairDevice as string}
+                            <span>{t.pairDevice as string}</span>
                         </button>
                         <button
+                            type="button"
                             onClick={logout}
-                            className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-red-500 bg-red-500/10 hover:bg-red-500/20 rounded-xl transition-colors border border-red-500/20"
+                            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-red-500 bg-red-500/10 hover:bg-red-500/20 rounded-full transition-colors"
                         >
                             <LogOut size={14} />
-                            {t.logout as string}
+                            <span>{t.logout as string}</span>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Preferences Card (Appearance & Language) */}
+            <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-5 sm:p-6 divide-y divide-[var(--separator)]">
+                <div className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">{isVi ? 'Giao diện' : 'Appearance'}</h3>
+                        <p className="text-xs text-[var(--text-muted)]">{isVi ? 'Tùy chỉnh chế độ sáng/tối theo hệ thống.' : 'Match system appearance or pick Dark/Light.'}</p>
+                    </div>
+                    <div className="inline-flex items-center p-1 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] self-start sm:self-auto">
+                        {([
+                            { id: 'dark', icon: Moon, label: isVi ? 'Tối' : 'Dark' },
+                            { id: 'light', icon: Sun, label: isVi ? 'Sáng' : 'Light' },
+                            { id: 'system', icon: Monitor, label: isVi ? 'Tự động' : 'System' },
+                        ] as const).map((opt) => {
+                            const Icon = opt.icon;
+                            const active = themePreference === opt.id;
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setTheme(opt.id)}
+                                    className={`min-h-[34px] px-3 py-1 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                                        active
+                                            ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                >
+                                    <Icon size={13} />
+                                    <span>{opt.label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
 
-                {/* Security Section */}
+                <div className="pt-4 flex items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">{isVi ? 'Ngôn ngữ' : 'Language'}</h3>
+                        <p className="text-xs text-[var(--text-muted)]">{isVi ? 'Chuyển đổi giữa Tiếng Việt và English.' : 'Switch interface language.'}</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={toggleLang}
+                        className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
+                    >
+                        <Globe size={14} className="text-[var(--accent)]" />
+                        <span>{isVi ? 'Tiếng Việt' : 'English'}</span>
+                    </button>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="space-y-6">
                     {/* Change Password */}
-                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-6">
+                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-5 sm:p-6">
                         <div className="flex items-center gap-3 mb-5">
-                            <div className="p-2 rounded-lg bg-accent-bg">
-                                <Lock size={16} className="text-accent" />
+                            <div className="w-9 h-9 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)] flex items-center justify-center">
+                                <Lock size={16} />
                             </div>
                             <h3 className="font-semibold text-[var(--text-primary)]">{t.changePassword as string}</h3>
                         </div>
@@ -339,9 +394,9 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                                     value={currentPw}
                                     onChange={e => setCurrentPw(e.target.value)}
                                     placeholder={t.currentPassword as string}
-                                    className="w-full px-3 py-2.5 pr-10 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-accent transition-colors"
+                                    className="w-full min-h-[44px] px-3.5 py-2.5 pr-11 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
                                 />
-                                <button type="button" onClick={() => setShowCurrentPw(!showCurrentPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                                <button type="button" onClick={() => setShowCurrentPw(!showCurrentPw)} aria-label="Toggle password visibility" className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                                     {showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}
                                 </button>
                             </div>
@@ -351,9 +406,9 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                                     value={newPw}
                                     onChange={e => setNewPw(e.target.value)}
                                     placeholder={`${t.newPassword as string} ${t.passwordMinHint as string}`}
-                                    className="w-full px-3 py-2.5 pr-10 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-accent transition-colors"
+                                    className="w-full min-h-[44px] px-3.5 py-2.5 pr-11 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
                                 />
-                                <button type="button" onClick={() => setShowNewPw(!showNewPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                                <button type="button" onClick={() => setShowNewPw(!showNewPw)} aria-label="Toggle new password visibility" className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                                     {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
                                 </button>
                             </div>
@@ -362,14 +417,15 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                                 value={confirmPw}
                                 onChange={e => setConfirmPw(e.target.value)}
                                 placeholder={t.confirmPassword as string}
-                                className="w-full px-3 py-2.5 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-accent transition-colors"
+                                className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
                             />
                             {pwError && <p className="text-xs text-red-500 flex items-center gap-1"><AlertTriangle size={12} />{pwError}</p>}
-                            {pwSuccess && <p className="text-xs text-green-500">{pwSuccess}</p>}
+                            {pwSuccess && <p className="text-xs text-emerald-500">{pwSuccess}</p>}
                             <button
+                                type="button"
                                 onClick={handleChangePassword}
                                 disabled={changingPw}
-                                className="w-full py-2.5 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-xl transition-colors disabled:opacity-50"
+                                className="w-full min-h-[44px] py-2.5 text-sm font-semibold text-[var(--accent-contrast)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-full transition-colors disabled:opacity-50"
                             >
                                 {changingPw ? (t.changing as string) : (t.changePasswordBtn as string)}
                             </button>
@@ -377,10 +433,10 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                     </div>
 
                     {/* Recovery Key */}
-                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-6">
+                    <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-5 sm:p-6">
                         <div className="flex items-center gap-3 mb-3">
-                            <div className="p-2 rounded-lg bg-amber-500/10">
-                                <Shield size={16} className="text-amber-500" />
+                            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                                <Shield size={16} />
                             </div>
                             <h3 className="font-semibold text-[var(--text-primary)]">{t.recoverAccount as string}</h3>
                         </div>
@@ -388,45 +444,45 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                         {keyError && <p className="text-xs text-red-500 mb-2 flex items-center gap-1"><AlertTriangle size={12} />{keyError}</p>}
                         {keyShown && recoveryKey ? (
                             <div className="space-y-3">
-                                <div className="flex items-start gap-2 p-3 bg-amber-500/5 rounded-xl border border-amber-500/20">
-                                    <AlertTriangle size={16} className="text-amber-500 flex-shrink-0 mt-0.5" />
-                                    <p className="text-xs text-amber-500">{t.saveKeySafely as string}</p>
+                                <div className="flex items-start gap-2 p-3 bg-amber-500/10 rounded-xl border border-amber-500/25">
+                                    <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                                    <p className="text-xs text-amber-600 dark:text-amber-300">{t.saveKeySafely as string}</p>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <code className="flex-1 px-3 py-2.5 text-sm font-mono bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-accent select-all break-all">{recoveryKey}</code>
-                                    <button onClick={copyKey} className="p-2.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] rounded-xl transition-colors flex-shrink-0 border border-[var(--border-subtle)]">
-                                        {keyCopied ? <Check size={16} className="text-green-500" /> : <Copy size={16} />}
+                                    <code className="flex-1 px-3 py-2.5 text-sm font-mono bg-[var(--bg-tertiary)] border border-[var(--border-subtle)] rounded-xl text-[var(--accent)] select-all break-all">{recoveryKey}</code>
+                                    <button type="button" onClick={copyKey} aria-label="Copy recovery key" className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] rounded-xl transition-colors shrink-0 border border-[var(--border-subtle)]">
+                                        {keyCopied ? <Check size={16} className="text-emerald-500" /> : <Copy size={16} />}
                                     </button>
                                 </div>
-                                <button onClick={handleGenerateKey} disabled={generatingKey} className="w-full py-2 text-sm font-medium text-[var(--text-primary)] bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] rounded-xl transition-colors disabled:opacity-50 border border-[var(--border-subtle)]">
+                                <button type="button" onClick={handleGenerateKey} disabled={generatingKey} className="w-full min-h-[44px] py-2 text-sm font-semibold text-[var(--text-primary)] bg-[var(--bg-tertiary)] hover:bg-[var(--bg-elevated)] rounded-full transition-colors disabled:opacity-50 border border-[var(--border-subtle)]">
                                     {generatingKey ? (t.generating as string) : (t.generateNewKey as string)}
                                 </button>
                             </div>
                         ) : (
-                            <button onClick={handleGenerateKey} disabled={generatingKey} className="w-full py-2.5 text-sm font-medium text-white bg-accent hover:bg-accent-hover rounded-xl transition-colors disabled:opacity-50">
+                            <button type="button" onClick={handleGenerateKey} disabled={generatingKey} className="w-full min-h-[44px] py-2.5 text-sm font-semibold text-[var(--accent-contrast)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] rounded-full transition-colors disabled:opacity-50">
                                 {generatingKey ? (t.generating as string) : (t.createRecoveryKey as string)}
                             </button>
                         )}
                     </div>
                 </div>
 
-                {/* Devices Section */}
-                <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-2xl p-6 h-fit">
+                {/* Connected Devices */}
+                <div className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-3xl p-5 sm:p-6 h-fit">
                     <div className="flex items-center justify-between mb-5">
                         <div className="flex items-center gap-3">
-                            <div className="p-2 rounded-lg bg-purple-500/10">
-                                <Monitor size={16} className="text-purple-500" />
+                            <div className="w-9 h-9 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)] flex items-center justify-center">
+                                <Monitor size={16} />
                             </div>
                             <h3 className="font-semibold text-[var(--text-primary)]">{t.connectedDevices as string}</h3>
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)]">{devices.length}</span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-tertiary)] text-[var(--text-muted)] tabular-nums">{devices.length}</span>
                         </div>
-                        <button onClick={() => loadDevices(true)} className="p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] rounded-lg transition-colors">
-                            <RefreshCw size={14} className={loadingDevices ? 'animate-spin' : ''} />
+                        <button type="button" onClick={() => loadDevices(true)} aria-label="Refresh devices" className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] rounded-full transition-colors">
+                            <RefreshCw size={15} className={loadingDevices ? 'animate-spin' : ''} />
                         </button>
                     </div>
                     {loadingDevices ? (
                         <div className="flex items-center justify-center py-8">
-                            <div className="w-6 h-6 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+                            <div className="w-6 h-6 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
                         </div>
                     ) : devices.length === 0 ? (
                         <div className="text-center py-8">
@@ -436,27 +492,28 @@ function AccountSettings({ user, logout, onShowPair }: { user: { id: number; nam
                     ) : (
                         <div className="space-y-2">
                             {devices.map(device => (
-                                <div key={device.id} className="flex items-center justify-between py-2.5 px-3 bg-[var(--bg-tertiary)] rounded-xl group">
+                                <div key={device.id} className="flex items-center justify-between py-2.5 px-3.5 bg-[var(--bg-tertiary)] rounded-2xl">
                                     <div className="flex items-center gap-3 min-w-0">
-                                        <Monitor size={16} className="text-[var(--text-muted)] flex-shrink-0" />
+                                        <Monitor size={16} className="text-[var(--text-muted)] shrink-0" />
                                         <div className="min-w-0">
                                             <p className="text-sm font-medium text-[var(--text-primary)] truncate">{device.name}</p>
-                                            <p className="text-xs text-[var(--text-muted)]">{new Date(device.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US')}</p>
+                                            <p className="text-xs text-[var(--text-muted)] tabular-nums">{new Date(device.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US')}</p>
                                         </div>
                                     </div>
                                     <button
+                                        type="button"
                                         onClick={() => handleRemoveDevice(device.id)}
                                         disabled={removingId === device.id}
-                                        className="p-1.5 text-red-500/50 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50 flex-shrink-0 opacity-0 group-hover:opacity-100"
+                                        aria-label={`Remove ${device.name}`}
+                                        className="min-w-[40px] min-h-[40px] flex items-center justify-center text-red-500 hover:bg-red-500/15 rounded-full transition-colors disabled:opacity-50 shrink-0"
                                     >
-                                        <Trash2 size={14} />
+                                        <Trash2 size={15} />
                                     </button>
                                 </div>
                             ))}
                         </div>
                     )}
                 </div>
-
             </div>
         </div>
     );
