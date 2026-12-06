@@ -16,17 +16,19 @@ class KvNetflixApp : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .okHttpClient { com.kvnetflix.mobile.data.api.ApiClient.okHttpClient }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.30)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(this.cacheDir.resolve("image_cache"))
-                    .maxSizePercent(0.02)
+                    .maxSizeBytes(100L * 1024 * 1024)
                     .build()
             }
+            .crossfade(120)
             .respectCacheHeaders(false)
             .build()
     }

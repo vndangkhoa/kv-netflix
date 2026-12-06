@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.8.2] - 2026-12-06
+### Improved
+- **Instant Android Watch Opening, Multi-Layer Caching & Fast-Start Playback (`android-app`)**:
+  - **Multi-Layer SWR, Singleflight & Stream Probe Caching (`MovieCache.kt`, `MovieRepository.kt`)**: Added stale-while-revalidate caches with singleflight request coalescing for movie details (`5m` fresh / `30m` stale), home & explore catalogs, genres/countries, tapped movie previews, and direct HLS/MP4 stream probes (`10m` TTL, 3.5s fast direct CDN probe with automatic `/api/stream` backend proxy fallback).
+  - **Shared HTTP/2 Connection Pool & Expanded Coil Cache (`ApiClient.kt`, `KvNetflixApp.kt`)**: Exposed shared `okHttpClient` & `streamOkHttpClient` backed by `ConnectionPool(16, 5m)` and `Dispatcher(48, 16)`, wired Coil `ImageLoader` to share the pool with `30%` memory cache, `100 MB` disk cache, and `120ms` crossfade, and fed ExoPlayer with `OkHttpDataSource.Factory(ApiClient.streamOkHttpClient)`.
+  - **Instant Optimistic Watch Screen & Backdrop Display (`WatchScreen.kt`, `MovieCard.kt`, `HeroCarousel.kt`, `CompactMovieRow.kt`)**: Seeded clicked movie previews across cards, hero buttons, and recommendation rows so `WatchScreen` opens immediately without the full-screen `"Đang tải stream..."` blocking spinner; displayed the movie backdrop behind `PlayerView` until `onRenderedFirstFrame()` and shimmering episode placeholders while details hydrate.
+  - **Fast-Start Playback & Failover (`PlayerViewModel.kt`, `WatchScreen.kt`)**: Tuned `DefaultLoadControl` (`600ms` initial playback buffer / `1500ms` rebuffer), moved sidecar subtitle fetching off the critical start path with position-preserving attachment, added concurrent server racing, fast `500ms` server failover, real `fallbackEmbedUrl` WebView fallback, background Episode `N+1` stream warming, and 2-wave `HomeViewModel` loading with Hero top-3 detail prefetching.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.2` (`versionCode: 29`).
+
 ## [v1.0.0-42] - 2026-12-06
 ### Improved
 - **Instant Thumbnail Navigation, Multi-Layer Caching & Fast-Start Playback**:

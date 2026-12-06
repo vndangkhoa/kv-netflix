@@ -98,7 +98,10 @@ private fun CompactMovieRowContent(
         modifier = Modifier
             .fillMaxWidth()
             .appleHoverable(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                com.kvnetflix.mobile.data.repository.MovieCache.seedPreview(movie)
+                onClick()
+            }
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically

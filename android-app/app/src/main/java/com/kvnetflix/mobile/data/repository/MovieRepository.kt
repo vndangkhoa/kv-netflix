@@ -7,17 +7,36 @@ class MovieRepository {
 
     private val api get() = ApiClient.api
 
-    suspend fun getHomeVideos(category: String? = null, page: Int = 1): HomeResponse {
-        val list = api.getHomeVideos(category, page)
+    suspend fun getHomeVideos(
+        category: String? = null,
+        page: Int = 1,
+        forceRefresh: Boolean = false
+    ): HomeResponse {
+        val list = MovieCache.getOrFetchHome(category, page, forceRefresh) {
+            api.getHomeVideos(category, page)
+        }
         return HomeResponse(items = list, totalPages = 10, currentPage = page)
     }
 
     suspend fun searchVideos(query: String, page: Int = 1): HomeResponse {
         val list = api.searchVideos(query, page)
+        MovieCache.seedPreviews(list)
         return HomeResponse(items = list, totalPages = 1, currentPage = page)
     }
 
-    suspend fun getMovieDetail(slug: String): MovieDetail {
+    suspend fun getMovieDetail(slug: String, forceRefresh: Boolean = false): MovieDetail {
+        return MovieCache.getOrFetchDetail(slug, forceRefresh) {
+            fetchDetailFromApi(slug)
+        }
+    }
+
+    fun prefetchMovieDetail(slug: String) {
+        MovieCache.schedulePrefetchDetail(slug) {
+            fetchDetailFromApi(slug)
+        }
+    }
+
+    private suspend fun fetchDetailFromApi(slug: String): MovieDetail {
         val response = api.getMovieDetail(slug)
         return MovieDetail(
             id = response.id,
@@ -44,15 +63,21 @@ class MovieRepository {
         return api.extractVideo(ExtractRequest(url))
     }
 
-    suspend fun getGenres(): List<Category> {
-        return api.getGenres()
+    suspend fun getGenres(forceRefresh: Boolean = false): List<Category> {
+        return MovieCache.getOrFetchGenres(forceRefresh) {
+            api.getGenres()
+        }
     }
 
-    suspend fun getCountries(): List<Category> {
-        return api.getCountries()
+    suspend fun getCountries(forceRefresh: Boolean = false): List<Category> {
+        return MovieCache.getOrFetchCountries(forceRefresh) {
+            api.getCountries()
+        }
     }
 
-    suspend fun exploreMovies(): List<Movie> {
-        return api.exploreMovies()
+    suspend fun exploreMovies(forceRefresh: Boolean = false): List<Movie> {
+        return MovieCache.getOrFetchExplore(forceRefresh) {
+            api.exploreMovies()
+        }
     }
 }

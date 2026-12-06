@@ -293,7 +293,10 @@ fun HeroCarousel(
                     ) {
                         // Single prominent primary action
                         Button(
-                            onClick = { onPlay(movie) },
+                            onClick = {
+                                com.kvnetflix.mobile.data.repository.MovieCache.seedPreview(movie)
+                                onPlay(movie)
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.White,
                                 contentColor = Color(0xFF111113)

@@ -38,6 +38,7 @@ object ApiClient {
                 if (_baseUrl != normalized) {
                     _baseUrl = normalized
                     _api = null
+                    com.kvnetflix.mobile.data.repository.MovieCache.clear()
                 }
             }
         }
@@ -76,17 +77,39 @@ object ApiClient {
     @Volatile
     private var _okHttpClient: OkHttpClient? = null
 
-    private fun getOkHttpClient(): OkHttpClient {
+    @Volatile
+    private var _streamOkHttpClient: OkHttpClient? = null
+
+    val okHttpClient: OkHttpClient
+        get() = buildOrGetOkHttpClient()
+
+    /**
+     * Dedicated HTTP client sharing the main connection pool and dispatcher,
+     * with aggressive connect timeout and retry-on-connection-failure for media segments/manifests.
+     */
+    val streamOkHttpClient: OkHttpClient
+        get() = _streamOkHttpClient ?: synchronized(this) {
+            _streamOkHttpClient ?: buildOrGetOkHttpClient().newBuilder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .retryOnConnectionFailure(true)
+                .build()
+                .also { _streamOkHttpClient = it }
+        }
+
+    private fun buildOrGetOkHttpClient(): OkHttpClient {
         _okHttpClient?.let { return it }
         return synchronized(this) {
             _okHttpClient ?: OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
+                .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(25, TimeUnit.SECONDS)
-                .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
+                .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
                 .dispatcher(
                     Dispatcher().apply {
-                        maxRequests = 32
-                        maxRequestsPerHost = 12
+                        maxRequests = 48
+                        maxRequestsPerHost = 16
                     }
                 )
                 .apply {
@@ -117,7 +140,7 @@ object ApiClient {
                 if (_api == null) {
                     _api = Retrofit.Builder()
                         .baseUrl(_baseUrl)
-                        .client(getOkHttpClient())
+                        .client(buildOrGetOkHttpClient())
                         .addConverterFactory(MoshiConverterFactory.create(moshi))
                         .build()
                         .create(StreamFlowApi::class.java)

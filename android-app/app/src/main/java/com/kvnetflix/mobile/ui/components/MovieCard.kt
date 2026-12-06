@@ -84,7 +84,10 @@ fun MovieCard(
         modifier = modifier
             .then(widthModifier)
             .appleHoverable(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                com.kvnetflix.mobile.data.repository.MovieCache.seedPreview(movie)
+                onClick()
+            }
             .padding(2.dp)
     ) {
         Box(
@@ -275,7 +278,10 @@ fun HorizontalMovieCard(
         modifier = modifier
             .then(widthModifier)
             .appleHoverable(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                com.kvnetflix.mobile.data.repository.MovieCache.seedPreview(movie)
+                onClick()
+            }
             .padding(2.dp)
     ) {
         Box(

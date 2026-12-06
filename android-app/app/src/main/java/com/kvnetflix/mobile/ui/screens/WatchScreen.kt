@@ -112,6 +112,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -134,12 +135,15 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import com.kvnetflix.mobile.data.api.ApiClient
 import com.kvnetflix.mobile.data.model.Category
+import com.kvnetflix.mobile.data.model.Movie
 import com.kvnetflix.mobile.data.model.MovieDetail
 import com.kvnetflix.mobile.data.repository.UserDataRepository
 import com.kvnetflix.mobile.ui.adaptive.LocalWindowState
@@ -391,11 +395,12 @@ fun WatchScreen(
     val exoPlayer = remember {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+                15_000, // minBufferMs
+                50_000, // maxBufferMs
+                600,    // bufferForPlaybackMs: fast start
+                1_500   // bufferForPlaybackAfterRebufferMs
             )
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         ExoPlayer.Builder(context)
             .setLoadControl(loadControl)
@@ -403,12 +408,15 @@ fun WatchScreen(
     }
 
     var exoRetryCount by remember { mutableIntStateOf(0) }
-    val maxRetries = 3
+    val maxRetries = 1
     var reprepareStream by remember { mutableStateOf<(() -> Unit)?>(null) }
     val retryHandler = remember { Handler(Looper.getMainLooper()) }
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
+    var hasRenderedFirstFrame by remember { mutableStateOf(false) }
+    var preparedStreamKey by remember { mutableStateOf<String?>(null) }
+    var preparedSubsKey by remember { mutableStateOf("") }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var playbackSpeed by rememberSaveable { mutableFloatStateOf(1f) }
@@ -434,6 +442,10 @@ fun WatchScreen(
                 isBuffering = playbackState == Player.STATE_BUFFERING
             }
 
+            override fun onRenderedFirstFrame() {
+                hasRenderedFirstFrame = true
+            }
+
             override fun onIsPlayingChanged(isNowPlaying: Boolean) {
                 isPlaying = isNowPlaying
                 if (isNowPlaying) {
@@ -456,10 +468,15 @@ fun WatchScreen(
                     exoPlayer.stop()
                     retryHandler.postDelayed({
                         reprepareStream?.invoke()
-                    }, 1_000L)
-                } else {
-                    Log.e("WatchScreen", "Max retries reached, switching to WebView embed")
-                    isFallbackToEmbed = true
+                    }, 500L)
+                } else if (!viewModel.tryFailoverServer()) {
+                    if (!uiState.fallbackEmbedUrl.isNullOrBlank()) {
+                        Log.e("WatchScreen", "All servers failed, switching to WebView embed")
+                        isFallbackToEmbed = true
+                    } else {
+                        exoPlayer.stop()
+                        isBuffering = false
+                    }
                 }
             }
         }
@@ -484,8 +501,9 @@ fun WatchScreen(
     val currentSource = uiState.source
     val shouldUseEmbed = currentSource != null && (currentSource.isEmbed || isFallbackToEmbed)
 
-    LaunchedEffect(uiState.source, uiState.currentEpisode) {
+    LaunchedEffect(uiState.source?.streamUrl, uiState.currentEpisode) {
         isFallbackToEmbed = false
+        hasRenderedFirstFrame = false
     }
 
     LaunchedEffect(shouldUseEmbed) {
@@ -493,10 +511,12 @@ fun WatchScreen(
             retryHandler.removeCallbacksAndMessages(null)
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
+            preparedStreamKey = null
+            preparedSubsKey = ""
         }
     }
 
-    LaunchedEffect(uiState.source, uiState.subtitles, uiState.currentEpisode, isFallbackToEmbed) {
+    LaunchedEffect(uiState.source?.streamUrl, uiState.subtitles, uiState.currentEpisode, isFallbackToEmbed) {
         val source = uiState.source ?: return@LaunchedEffect
         if (source.isEmbed || isFallbackToEmbed) {
             if (userRepo != null) {
@@ -505,14 +525,27 @@ fun WatchScreen(
             return@LaunchedEffect
         }
         if (source.streamUrl.isEmpty()) return@LaunchedEffect
+
+        val streamKey = "${uiState.currentEpisode}|${source.streamUrl}"
+        val subsKey = uiState.subtitles.joinToString("|") { it.url }
+
+        // Skip redundant re-prepare if stream already prepared with exact same subtitles
+        if (preparedStreamKey == streamKey && preparedSubsKey == subsKey) {
+            return@LaunchedEffect
+        }
+        val isSubtitleLateArrival = preparedStreamKey == streamKey && subsKey.isNotEmpty()
+        if (preparedStreamKey == streamKey && subsKey.isEmpty()) {
+            return@LaunchedEffect
+        }
+
         try {
+            val resumePos = if (isSubtitleLateArrival) exoPlayer.currentPosition.coerceAtLeast(0L) else 0L
+            val resumePlayWhenReady = if (isSubtitleLateArrival) exoPlayer.playWhenReady else !userPaused
+
             exoRetryCount = 0
             retryHandler.removeCallbacksAndMessages(null)
-            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(30_000)
-                .setAllowCrossProtocolRedirects(true)
+            val httpDataSourceFactory = OkHttpDataSource.Factory(ApiClient.streamOkHttpClient)
+                .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
             val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
 
             val subtitleConfigs = uiState.subtitles.map { sub ->
@@ -529,7 +562,7 @@ fun WatchScreen(
             val mediaItem = MediaItem.Builder()
                 .setUri(source.streamUrl)
                 .apply {
-                    if (source.streamUrl.contains(".m3u8", ignoreCase = true)) {
+                    if (com.kvnetflix.mobile.data.repository.MovieCache.isHlsUrl(source.streamUrl)) {
                         setMimeType(MimeTypes.APPLICATION_M3U8)
                     }
                 }
@@ -546,10 +579,15 @@ fun WatchScreen(
 
             val prepare: () -> Unit = {
                 exoPlayer.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
+                if (resumePos > 0L) {
+                    exoPlayer.seekTo(resumePos)
+                }
                 exoPlayer.prepare()
-                exoPlayer.playWhenReady = !userPaused
+                exoPlayer.playWhenReady = resumePlayWhenReady
             }
             reprepareStream = prepare
+            preparedStreamKey = streamKey
+            preparedSubsKey = subsKey
             prepare()
 
             if (userRepo != null) {
@@ -557,11 +595,13 @@ fun WatchScreen(
             }
         } catch (e: Exception) {
             Log.e("WatchScreen", "Player setup error", e)
-            isFallbackToEmbed = true
+            if (!viewModel.tryFailoverServer() && !uiState.fallbackEmbedUrl.isNullOrBlank()) {
+                isFallbackToEmbed = true
+            }
         }
     }
 
-    if (uiState.isLoading) {
+    if (uiState.isLoading && uiState.movie == null && uiState.previewMovie == null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -704,9 +744,16 @@ fun WatchScreen(
                     }
                 }
         ) {
+            val posterRaw = (uiState.movie?.backdrop ?: uiState.movie?.thumbnail
+                ?: uiState.previewMovie?.backdrop ?: uiState.previewMovie?.thumbnail).orEmpty()
+            val backdropUrl = remember(posterRaw) {
+                if (posterRaw.isNotBlank()) ApiClient.imageProxyUrl(posterRaw, 1280) else ""
+            }
+
             if (shouldUseEmbed) {
                 val embedSource = currentSource ?: return@Box
-                val webView = remember(context, embedSource.streamUrl) {
+                val embedTargetUrl = uiState.fallbackEmbedUrl?.takeIf { it.isNotBlank() } ?: embedSource.streamUrl
+                val webView = remember(context, embedTargetUrl) {
                     WebView(context).apply {
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -755,7 +802,7 @@ fun WatchScreen(
                             }
                         }
 
-                        loadUrl(embedSource.streamUrl)
+                        loadUrl(embedTargetUrl)
                     }
                 }
 
@@ -838,6 +885,21 @@ fun WatchScreen(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // Keep poster backdrop visible cleanly until ExoPlayer renders the very first video frame
+                if (!hasRenderedFirstFrame && backdropUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = backdropUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    )
+                }
 
                 if (currentCues.isNotEmpty() && !isInPip) {
                     Box(
@@ -1190,23 +1252,90 @@ fun WatchScreen(
                         }
                     }
                 }
+            } else {
+                // Optimistic instant player frame while stream URL resolves in background
+                if (backdropUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = backdropUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.42f))
+                    )
+                }
+                if (!hideOverlayControls && !isInPip) {
+                    AppleGlassIconButton(
+                        onClick = {
+                            if (isFullscreen) isFullscreen = false else onBack()
+                        },
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = if (language == "vi") "Quay lại" else "Back",
+                        clearVariant = true,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                if (!isInPip) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.accent,
+                            modifier = Modifier.size(38.dp)
+                        )
+                        if (uiState.isResolvingStream) {
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                clearVariant = true
+                            ) {
+                                Text(
+                                    text = if (language == "vi") "Đang kết nối stream..." else "Connecting stream...",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     val movie = uiState.movie
+    val preview = uiState.previewMovie
 
     val movieInfoBlock: @Composable (Modifier) -> Unit = { mod ->
-        if (movie != null) {
-            WatchMovieInfoCard(
-                movie = movie,
-                isSaved = uiState.isSaved,
-                language = language,
-                onToggleSave = {
-                    if (userRepo != null) viewModel.toggleMyList(userRepo)
-                },
-                modifier = mod
-            )
+        when {
+            movie != null -> {
+                WatchMovieInfoCard(
+                    movie = movie,
+                    isSaved = uiState.isSaved,
+                    language = language,
+                    onToggleSave = {
+                        if (userRepo != null) viewModel.toggleMyList(userRepo)
+                    },
+                    modifier = mod
+                )
+            }
+            preview != null -> {
+                WatchPreviewInfoCard(
+                    preview = preview,
+                    isSaved = uiState.isSaved,
+                    language = language,
+                    onToggleSave = {
+                        if (userRepo != null) viewModel.toggleMyList(userRepo)
+                    },
+                    modifier = mod
+                )
+            }
         }
     }
 
@@ -1219,6 +1348,11 @@ fun WatchScreen(
                 onEpisodeClick = { ep -> viewModel.changeEpisode(ep.number) },
                 onServerChange = { server -> viewModel.changeServer(server) },
                 horizontalPadding = horizontalPadding
+            )
+        } else if (uiState.isHydratingDetail) {
+            WatchEpisodesPlaceholderSection(
+                horizontalPadding = horizontalPadding,
+                language = language
             )
         }
     }
@@ -1482,7 +1616,7 @@ fun WatchLayoutContainer(
                     )
 
                     val sidePanelContent: LazyListScope.() -> Unit = {
-                        if (movie != null && !movie.episodes.isNullOrEmpty()) {
+                        if ((movie != null && !movie.episodes.isNullOrEmpty()) || uiState.isHydratingDetail) {
                             item {
                                 episodesBlock(0.dp)
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -1663,7 +1797,7 @@ fun WatchLayoutContainer(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     item { movieInfoBlock(Modifier.padding(16.dp)) }
-                    if (movie != null && !movie.episodes.isNullOrEmpty()) {
+                    if ((movie != null && !movie.episodes.isNullOrEmpty()) || uiState.isHydratingDetail) {
                         item {
                             Spacer(modifier = Modifier.height(6.dp))
                             episodesBlock(16.dp)
@@ -1703,7 +1837,7 @@ private fun LazyGridScope.gridWatchDetailsItems(
     item(span = { GridItemSpan(maxLineSpan) }) {
         movieInfoBlock(Modifier.padding(16.dp))
     }
-    if (movie != null && !movie.episodes.isNullOrEmpty()) {
+    if ((movie != null && !movie.episodes.isNullOrEmpty()) || uiState.isHydratingDetail) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             episodesBlock(16.dp)
             Spacer(modifier = Modifier.height(14.dp))
@@ -1749,8 +1883,60 @@ fun WatchMovieInfoCard(
     onToggleSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    WatchInfoCardBody(
+        slug = movie.slug,
+        title = movie.title,
+        originalTitle = movie.originalTitle,
+        quality = movie.quality,
+        year = movie.year,
+        country = movie.country,
+        description = movie.description,
+        isSaved = isSaved,
+        language = language,
+        onToggleSave = onToggleSave,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun WatchPreviewInfoCard(
+    preview: Movie,
+    isSaved: Boolean,
+    language: String = "vi",
+    onToggleSave: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    WatchInfoCardBody(
+        slug = preview.slug,
+        title = preview.title,
+        originalTitle = preview.originalTitle,
+        quality = preview.quality,
+        year = preview.year,
+        country = null,
+        description = preview.description.orEmpty(),
+        isSaved = isSaved,
+        language = language,
+        onToggleSave = onToggleSave,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun WatchInfoCardBody(
+    slug: String,
+    title: String,
+    originalTitle: String?,
+    quality: String?,
+    year: Int?,
+    country: String?,
+    description: String,
+    isSaved: Boolean,
+    language: String,
+    onToggleSave: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val colors = KvTheme.colors
-    var expandedDesc by remember(movie.slug) { mutableStateOf(false) }
+    var expandedDesc by remember(slug) { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1766,14 +1952,14 @@ fun WatchMovieInfoCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = movie.title,
+                        text = title,
                         color = colors.textPrimary,
                         style = MaterialTheme.typography.headlineMedium
                     )
-                    if (!movie.originalTitle.isNullOrBlank() && movie.originalTitle != movie.title) {
+                    if (!originalTitle.isNullOrBlank() && originalTitle != title) {
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = movie.originalTitle,
+                            text = originalTitle,
                             color = colors.textMuted,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
@@ -1785,7 +1971,7 @@ fun WatchMovieInfoCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        movie.quality?.takeIf { it.isNotBlank() }?.let { quality ->
+                        quality?.takeIf { it.isNotBlank() }?.let { q ->
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -1793,23 +1979,23 @@ fun WatchMovieInfoCard(
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = quality,
+                                    text = q,
                                     color = colors.textPrimary,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
-                        movie.year?.takeIf { it > 0 }?.let { year ->
+                        year?.takeIf { it > 0 }?.let { yr ->
                             Text(
-                                text = "$year",
+                                text = "$yr",
                                 color = colors.textSecondary,
                                 style = MaterialTheme.typography.bodySmall.tabular()
                             )
                         }
-                        movie.country?.takeIf { it.isNotBlank() }?.let { country ->
+                        country?.takeIf { it.isNotBlank() }?.let { c ->
                             Text(
-                                text = "• $country",
+                                text = "• $c",
                                 color = colors.textMuted,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
@@ -1856,9 +2042,9 @@ fun WatchMovieInfoCard(
                 }
             }
 
-            if (movie.description.isNotBlank()) {
+            if (description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
-                val cleanDesc = remember(movie.description) { movie.description.stripHtml() }
+                val cleanDesc = remember(description) { description.stripHtml() }
                 Text(
                     text = cleanDesc,
                     color = colors.textSecondary,
@@ -1866,6 +2052,39 @@ fun WatchMovieInfoCard(
                     maxLines = if (expandedDesc) Int.MAX_VALUE else 4,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { expandedDesc = !expandedDesc }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchEpisodesPlaceholderSection(
+    horizontalPadding: Dp,
+    language: String = "vi"
+) {
+    val colors = KvTheme.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AppleSectionHeader(
+            title = if (language == "vi") "Danh sách tập" else "Episodes",
+            subtitle = if (language == "vi") "Đang tải..." else "Loading...",
+            horizontalPadding = horizontalPadding
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(6) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.bgSecondary)
+                        .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
                 )
             }
         }

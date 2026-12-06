@@ -243,48 +243,65 @@ class HomeViewModel @JvmOverloads constructor(
                 val rawResultsByName = mutableMapOf<String, List<Movie>>()
 
                 try {
-                    coroutineScope {
-                        mainCategories.map { (slug, name) ->
-                            async {
-                                val items = try {
-                                    repository.getHomeVideos(slug).items
-                                } catch (e: Exception) {
-                                    Log.e("HomeViewModel", "Failed to load category $slug", e)
-                                    emptyList()
+                    suspend fun fetchCategory(slug: String, name: String) {
+                        val items = try {
+                            repository.getHomeVideos(slug).items
+                        } catch (e: Exception) {
+                            Log.e("HomeViewModel", "Failed to load category $slug", e)
+                            emptyList()
+                        }
+
+                        if (items.isNotEmpty()) {
+                            com.kvnetflix.mobile.data.repository.MovieCache.seedPreviews(items)
+                            resultsMutex.withLock {
+                                rawResultsByName[name] = items
+                                if (slug !in categoryFullyLoaded && rawCategoryMovies[slug].isNullOrEmpty()) {
+                                    rawCategoryMovies[slug] = items.distinctBy { it.slug }
+                                    categoryFetchedAtMs[slug] = System.currentTimeMillis()
                                 }
 
-                                if (items.isNotEmpty()) {
-                                    resultsMutex.withLock {
-                                        rawResultsByName[name] = items
-                                        if (slug !in categoryFullyLoaded && rawCategoryMovies[slug].isNullOrEmpty()) {
-                                            rawCategoryMovies[slug] = items.distinctBy { it.slug }
-                                            categoryFetchedAtMs[slug] = System.currentTimeMillis()
-                                        }
-
-                                        val ordered = linkedMapOf<String, List<Movie>>()
-                                        for ((_, catName) in mainCategories) {
-                                            val list = rawResultsByName[catName]
-                                            if (!list.isNullOrEmpty()) ordered[catName] = list
-                                        }
-                                        val allFlattened = ordered.values.flatten()
-                                        val latest = allFlattened.distinctBy { it.slug }
-                                        val heroSource = ordered[mainCategories.first().second]?.take(5)
-                                            ?: latest.take(5)
-                                        val prev = _uiState.value
-                                        val sortOpt = prev.sortOption
-
-                                        _uiState.value = prev.copy(
-                                            heroMovies = if (heroSource.isNotEmpty()) heroSource else prev.heroMovies,
-                                            recommendedMovies = latest.take(15),
-                                            latestMovies = latest.take(20),
-                                            categoryMovies = ordered,
-                                            cachedCategories = buildSortedCategoryMap(sortOpt),
-                                            isLoading = false,
-                                            error = null
-                                        )
-                                    }
+                                val ordered = linkedMapOf<String, List<Movie>>()
+                                for ((_, catName) in mainCategories) {
+                                    val list = rawResultsByName[catName]
+                                    if (!list.isNullOrEmpty()) ordered[catName] = list
                                 }
+                                val allFlattened = ordered.values.flatten()
+                                val latest = allFlattened.distinctBy { it.slug }
+                                val heroSource = ordered[mainCategories.first().second]?.take(5)
+                                    ?: latest.take(5)
+                                val prev = _uiState.value
+                                val sortOpt = prev.sortOption
+
+                                _uiState.value = prev.copy(
+                                    heroMovies = if (heroSource.isNotEmpty()) heroSource else prev.heroMovies,
+                                    recommendedMovies = latest.take(15),
+                                    latestMovies = latest.take(20),
+                                    categoryMovies = ordered,
+                                    cachedCategories = buildSortedCategoryMap(sortOpt),
+                                    isLoading = false,
+                                    error = null
+                                )
                             }
+                        }
+                    }
+
+                    // Wave 1: prioritize above-the-fold hero + top 3 rows for fastest first paint
+                    coroutineScope {
+                        mainCategories.take(3).map { (slug, name) ->
+                            async { fetchCategory(slug, name) }
+                        }.awaitAll()
+                    }
+
+                    // Background prefetch details for top 3 hero titles once Wave 1 is displayed
+                    _uiState.value.heroMovies.take(3).forEach { hero ->
+                        com.kvnetflix.mobile.data.repository.MovieCache.seedPreview(hero)
+                        repository.prefetchMovieDetail(hero.slug)
+                    }
+
+                    // Wave 2: load remaining 5 rows in background without competing with Wave 1
+                    coroutineScope {
+                        mainCategories.drop(3).map { (slug, name) ->
+                            async { fetchCategory(slug, name) }
                         }.awaitAll()
                     }
 

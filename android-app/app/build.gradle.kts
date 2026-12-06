@@ -11,8 +11,8 @@ android {
         applicationId = "com.kvnetflix.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.8.1"
+        versionCode = 29
+        versionName = "1.8.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -68,6 +68,7 @@ dependencies {
     // Media3 ExoPlayer
     implementation("androidx.media3:media3-exoplayer:1.5.0")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.5.0")
     implementation("androidx.media3:media3-ui:1.5.0")
 
     // DataStore
