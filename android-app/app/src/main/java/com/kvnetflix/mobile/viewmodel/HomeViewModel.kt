@@ -67,6 +67,7 @@ class HomeViewModel @JvmOverloads constructor(
 
     private var homeLoadJob: Job? = null
     private val categoryLoadJobs = mutableMapOf<String, Job>()
+    private var hasRequestedLoad: Boolean = false
 
     private val mainCategories = listOf(
         "phim-le" to "Phim Lẻ",
@@ -97,6 +98,9 @@ class HomeViewModel @JvmOverloads constructor(
         val normalized = if (url.endsWith("/")) url else "$url/"
         if (normalized == cachedServerUrl) return
 
+        val activeCategory = _uiState.value.currentCategory
+        val shouldReload = hasRequestedLoad || homeLoadJob != null || categoryLoadJobs.isNotEmpty()
+
         cachedServerUrl = normalized
         homeLoadJob?.cancel()
         homeLoadJob = null
@@ -114,16 +118,19 @@ class HomeViewModel @JvmOverloads constructor(
             recommendedMovies = emptyList(),
             categoryMovies = emptyMap(),
             latestMovies = emptyList(),
-            isLoading = false,
+            isLoading = shouldReload && activeCategory == null,
             error = null,
             allCategoryMovies = emptyList(),
-            isLoadingAll = false,
+            isLoadingAll = shouldReload && activeCategory != null,
             cachedCategories = emptyMap(),
             loadingCategories = emptySet(),
             categoryErrors = emptyMap()
         )
         if (autoLoadGenres) {
             loadGenres()
+        }
+        if (shouldReload) {
+            loadHome(category = activeCategory, userRepo = userRepo, forceRefresh = true)
         }
     }
 
@@ -193,6 +200,7 @@ class HomeViewModel @JvmOverloads constructor(
         userRepo: UserDataRepository? = null,
         forceRefresh: Boolean = false
     ) {
+        hasRequestedLoad = true
         if (userRepo != null && this.userRepo == null) {
             this.userRepo = userRepo
             observeUserData(userRepo)

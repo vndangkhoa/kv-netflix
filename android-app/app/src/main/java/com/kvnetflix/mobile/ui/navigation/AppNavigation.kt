@@ -8,6 +8,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import com.kvnetflix.mobile.data.api.ApiClient
 import com.kvnetflix.mobile.data.model.UserProfile
 import com.kvnetflix.mobile.data.repository.UserDataRepository
 import com.kvnetflix.mobile.ui.screens.DeviceLoginScreen
@@ -60,6 +61,7 @@ fun AppNavHost(
     pairingViewModel: PairingViewModel,
     accountViewModel: AccountViewModel,
     updateViewModel: UpdateViewModel?,
+    serverUrl: String? = ApiClient.baseUrl,
     language: String = "vi",
     isAuthenticated: Boolean = false,
     userProfile: UserProfile? = null,
@@ -88,6 +90,7 @@ fun AppNavHost(
                 category = null,
                 onMovieClick = navigateToMovie,
                 onCategoryClick = navigateToCategory,
+                serverUrl = serverUrl,
                 language = language,
                 isAuthenticated = isAuthenticated,
                 onLanguageToggle = {
@@ -117,6 +120,7 @@ fun AppNavHost(
                 category = category,
                 onMovieClick = navigateToMovie,
                 onCategoryClick = navigateToCategory,
+                serverUrl = serverUrl,
                 language = language,
                 isAuthenticated = isAuthenticated,
                 onLanguageToggle = {

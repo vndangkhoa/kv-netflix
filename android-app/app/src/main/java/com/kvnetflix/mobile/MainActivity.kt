@@ -79,6 +79,7 @@ import com.kvnetflix.mobile.viewmodel.PairingViewModel
 import com.kvnetflix.mobile.viewmodel.PlayerViewModel
 import com.kvnetflix.mobile.viewmodel.SearchViewModel
 import com.kvnetflix.mobile.viewmodel.UpdateViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -131,6 +132,7 @@ class MainActivity : ComponentActivity() {
                     var isAuthenticated by remember { mutableStateOf(false) }
                     var language by remember { mutableStateOf("vi") }
                     var userProfile by remember { mutableStateOf<UserProfile?>(null) }
+                    var activeServerUrl by remember { mutableStateOf<String?>(null) }
 
                     LaunchedEffect(Unit) {
                         userRepo.authToken.collect { token ->
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                             ApiClient.authToken = token
                             if (token != null) {
                                 launch {
+                                    ApiClient.baseUrl = userRepo.serverUrl.first()
                                     userRepo.syncWithRemote()
                                     myListViewModel.loadExplore()
                                 }
@@ -154,6 +157,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         userRepo.serverUrl.collect { url ->
                             ApiClient.baseUrl = url
+                            activeServerUrl = url
                             homeViewModel.onServerUrlChanged(url)
                             myListViewModel.onServerUrlChanged(url)
                         }
@@ -356,6 +360,7 @@ class MainActivity : ComponentActivity() {
                                 AppNavHost(
                                     navController = navController,
                                     userRepo = userRepo,
+                                    serverUrl = activeServerUrl,
                                     homeViewModel = homeViewModel,
                                     detailViewModel = detailViewModel,
                                     playerViewModel = playerViewModel,

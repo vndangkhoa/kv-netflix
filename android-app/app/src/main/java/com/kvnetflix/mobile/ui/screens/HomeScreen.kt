@@ -103,6 +103,7 @@ fun HomeScreen(
     category: String?,
     onMovieClick: (String) -> Unit,
     onCategoryClick: (String) -> Unit,
+    serverUrl: String? = com.kvnetflix.mobile.data.api.ApiClient.baseUrl,
     language: String = "vi",
     isAuthenticated: Boolean = false,
     onLanguageToggle: () -> Unit = {},
@@ -113,8 +114,10 @@ fun HomeScreen(
     val scrollKey = category ?: "home"
     val initialScroll = remember(scrollKey) { viewModel.getScrollPosition(scrollKey) }
 
-    LaunchedEffect(category) {
-        viewModel.loadHome(category = category, userRepo = userRepo)
+    LaunchedEffect(category, serverUrl) {
+        if (serverUrl != null) {
+            viewModel.loadHome(category = category, userRepo = userRepo)
+        }
     }
 
     HomeScreenContent(
@@ -310,21 +313,26 @@ fun HomePageContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = chromePadding.bottom + 20.dp)
+            contentPadding = PaddingValues(
+                top = if (hasHero) 0.dp else chromePadding.top + 8.dp,
+                bottom = chromePadding.bottom + 20.dp
+            )
         ) {
-            item {
-                HeroCarousel(
-                    movies = uiState.heroMovies,
-                    onPlay = { movie -> onMovieClick(movie.slug) },
-                    onMyList = onToggleMyList,
-                    savedSlugs = savedSlugs,
-                    language = language
-                )
+            if (hasHero) {
+                item {
+                    HeroCarousel(
+                        movies = uiState.heroMovies,
+                        onPlay = { movie -> onMovieClick(movie.slug) },
+                        onMyList = onToggleMyList,
+                        savedSlugs = savedSlugs,
+                        language = language
+                    )
+                }
             }
 
             if (uiState.genres.isNotEmpty()) {
                 item {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(if (hasHero) 14.dp else 4.dp))
                     GenreChips(
                         genres = uiState.genres,
                         onGenreClick = onCategoryClick,
@@ -335,7 +343,13 @@ fun HomePageContent(
             }
 
             if (uiState.watchedMovies.isNotEmpty()) {
-                item { Spacer(modifier = Modifier.height(22.dp)) }
+                item {
+                    Spacer(
+                        modifier = Modifier.height(
+                            if (hasHero || uiState.genres.isNotEmpty()) 22.dp else 4.dp
+                        )
+                    )
+                }
                 item {
                     MovieRow(
                         title = if (language == "vi") "Tiếp tục xem" else "Continue Watching",
@@ -348,7 +362,13 @@ fun HomePageContent(
             }
 
             if (uiState.myListMovies.isNotEmpty()) {
-                item { Spacer(modifier = Modifier.height(22.dp)) }
+                item {
+                    Spacer(
+                        modifier = Modifier.height(
+                            if (hasHero || uiState.genres.isNotEmpty() || uiState.watchedMovies.isNotEmpty()) 22.dp else 4.dp
+                        )
+                    )
+                }
                 item {
                     MovieRow(
                         title = if (language == "vi") "Danh sách của tôi" else "My List",

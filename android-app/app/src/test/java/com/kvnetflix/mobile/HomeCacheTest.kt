@@ -2,10 +2,13 @@ package com.kvnetflix.mobile
 
 import com.kvnetflix.mobile.data.api.ApiClient
 import com.kvnetflix.mobile.data.model.Movie
+import com.kvnetflix.mobile.viewmodel.HomeUiState
 import com.kvnetflix.mobile.viewmodel.HomeViewModel
 import com.kvnetflix.mobile.viewmodel.SortOption
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeCacheTest {
@@ -54,5 +57,18 @@ class HomeCacheTest {
 
         vm.setSortOption(SortOption.MOST_VIEW)
         assertEquals(SortOption.MOST_VIEW, vm.uiState.value.sortOption)
+    }
+
+    @Test
+    fun homeStartsLoadingAndIdleServerChangeResetsWithoutHangingSkeleton() {
+        assertTrue(HomeUiState().isLoading)
+
+        val vm = HomeViewModel(autoLoadGenres = false)
+        vm.saveScrollPosition("home", 3, 240)
+        vm.onServerUrlChanged("https://switched-server.example.org")
+
+        assertEquals(0 to 0, vm.getScrollPosition("home"))
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.heroMovies.isEmpty())
     }
 }

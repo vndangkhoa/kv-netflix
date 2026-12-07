@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v1.8.3] - 2026-12-07
+### Fixed
+- **First-Load Home Screen Layout & `serverUrl` Startup Race (`MainActivity.kt`, `AppNavigation.kt`, `HomeViewModel.kt`, `HomeScreen.kt`)**:
+  - Eliminated the cold-start race where `userRepo.serverUrl.collect` triggered `HomeViewModel.onServerUrlChanged()`, cancelled initial `loadHome()`, and reset `isLoading = false` while `heroMovies` and `categoryMovies` were still empty — which caused `"Tiếp tục xem"` (`Continue Watching`) to render directly beneath the status bar and floating Liquid Glass top tab bar on tablets/foldables.
+  - Gated initial `HomeScreen` fetch and `MainActivity` remote auth sync on `userRepo.serverUrl` readiness so cold starts keep displaying `HomeSkeletonLoading` until the configured server URL loads.
+  - Updated `HomeViewModel.onServerUrlChanged()` to preserve active loading state and automatically re-trigger `loadHome()` when a load has already been requested or is in progress.
+  - Added defensive top chrome clearance (`chromePadding.top + 8.dp`) and guarded `HeroCarousel` in `HomePageContent` whenever `heroMovies` is empty so content never overlaps floating navigation bars or the status bar.
+
+### Changed
+- Bumped Android Phone app version to `v1.8.3` (`versionCode: 30`).
+
 ## [v1.8.2] - 2026-12-06
 ### Improved
 - **Instant Android Watch Opening, Multi-Layer Caching & Fast-Start Playback (`android-app`)**:
